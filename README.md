@@ -19,15 +19,24 @@ Main points (all runs: seed 0, Princeton Della cluster):
    (converge below it, cycle above it). See [§3](#3-damped-simultaneous-fictitious-play).
 4. **Latent vs exp actor.** With the original actor loss, `latent` ($q=\max(f,0)^3$, exact zeros) was as accurate
    as or more accurate than `exp` ($q=e^f>0$) everywhere, and faster. We traced exp's gap to the actor loss, not
-   to the parametrization, and fixed it. With the fixed loss, exp matches latent on 4-player CRRA against the FD
-   Nash (3.39% vs 3.61%; original exp 4.41%). exp is still 52% slower there, and it has no exact zeros. The
-   ten-player runs with the fixed loss are not done yet. See [§4](#4-latent-vs-exp-actor).
+   to the parametrization, and fixed it.
+   - **With the fixed loss:** exp matches latent on 4-player CRRA against the FD Nash (3.39% vs 3.61%; original
+     exp 4.41%) and on ten-player linear (late-round average 0.135% vs 0.132%; original exp 0.238%).
+   - **Ten-player CARA:** the gap only narrows (0.152% vs 0.123%; original exp 0.169%).
+   - **What the fix cannot change:** exp is still slower on CRRA (+38–52%), and it has no exact zeros (inactive
+     players sit near $10^{-8}$).
+
+   See [§4](#4-latent-vs-exp-actor).
 5. **Sobolev critic.** The original Sobolev critic hurt CRRA badly (4-player error vs FD 3.61% → 5.72%). We found
    two causes, heavy-tailed noise in physical wealth coordinates and cumulative overfitting of the score network,
-   and fixed both. The fixed critic no longer hurts anywhere, and a larger weight now helps. On 4-player CRRA,
-   β = 0.1 gives **2.94%** against the FD Nash (value-only 3.61%); averaged over rounds 31–40 it gives 3.20%
-   (value-only 3.89%), and the two ranges do not overlap. Per-player coordinates are still running
-   (**pending**). See [§5](#5-sobolev-critic).
+   and fixed both. The fixed critic no longer hurts anywhere, and on CRRA it now helps.
+   - **Two ways to make it help on 4-player CRRA:** a larger weight in log coordinates (β = 0.1–0.2), or
+     per-player coordinates (physical for the light-tailed players, log for the heavy-tailed ones).
+   - **How much:** both bring the error against the FD Nash, averaged over rounds 31–40, from 3.89% (value-only)
+     to about 3.1%, and the ranges do not overlap.
+   - **CARA and linear:** already at their ~0.1–0.2% noise floor; a larger weight does not help there.
+
+   See [§5](#5-sobolev-critic).
 
 **Contents.** [§0 The game](#0-the-game) · [§1 Algorithm](#1-one-algorithm-for-every-terminal-utility) ·
 [§2 Ten players](#2-ten-player-results) · [§3 Damped FP](#3-damped-simultaneous-fictitious-play) ·
@@ -266,8 +275,28 @@ middle players (CARA P4, P5; linear P6; 4-player CRRA P2, P3).
   pushes that residual effort down; on the states where the FD Nash does not mine, the fixed exp's absolute
   error stays at 0.0004–0.0010.
 
-Things the loss fix cannot change: exp has no exact zeros, and it is 52% slower on 4-player CRRA (as before the
-fix). Ten-player runs with the fixed loss are the next step.
+### Result of the fix: ten players (η = 0.5, seed 0)
+
+| | latent | exp, original loss | exp, fixed loss |
+|---|---|---|---|
+| CARA, held-out vs Nash: final (monitor average, rounds 31–40) | **0.123%** (0.160%) | 0.169% (0.196%) | 0.152% (0.188%) |
+| linear, held-out vs Nash: final (monitor average, rounds 31–40) | **0.101%** (0.132%) | 0.225% (0.238%) | 0.132% (**0.135%**) |
+| CRRA, mean effort vs latent (rounds 31–40) | — | P1–P8 within 2.1%, P10 −13.5% | P1–P7 within 1.4%, P8 −3.1%, P9 +18.5% (effort 0.012) |
+| final probes (CRRA) | none significant | none significant | none significant |
+| effort of inactive players (CARA, linear) | exactly 0 | $10^{-4}$ | about $4\times10^{-8}$ |
+| training time: CARA / linear / CRRA | 3.6 / 7.3 / 6.3 h | 3.4 / 7.4 / 8.4 h | 3.4 / 5.1 / 8.7 h |
+
+- **Linear.** The gap is gone. Over the last ten rounds the fixed exp averages 0.135%, against 0.132% for latent;
+  the final 0.132% vs 0.101% is within that round-to-round range. Per player, the fixed exp is better on the
+  smallest active miner (P7 0.35% vs 1.38%) and worse on P1 (0.17% vs 0.06%).
+- **CARA.** The gap only narrows (0.152% vs 0.123%, original 0.169%). Most of it is the smallest active miner,
+  P6: 1.04% vs 0.88%.
+- **CRRA.** The fixed exp agrees with latent, and no probe is significant.
+- **Inactive players.** The one-sided term lets inactive players fall to about $10^{-8}$ (the original loss held
+  them at $10^{-4}$). In practice that is zero, though still not exact.
+
+Things the loss fix cannot change: exp has no exact zeros, and it is slower on CRRA (+52% on 4 players, +38% on
+10 players; on CARA and linear it was not slower).
 
 ## 5. Sobolev critic
 
@@ -345,35 +374,55 @@ Also measured on 4-player CRRA:
 At β = 0.025 the fixed critic is no longer harmful, but its gains are within single-seed noise (0.2–0.4
 percentage points round to round).
 
-### A larger weight helps (4-player CRRA vs FD, log coordinates, validated score)
+### Making it help: a stronger term, or the right coordinates per player (4-player CRRA vs FD)
 
-In log coordinates at β = 0.025 the Sobolev term is weak: its noise is only 1–9% of the MSE term's. So we raised β.
+At β = 0.025 in log coordinates the Sobolev term is weak: its noise is only 1–9% of the MSE term's. Physical
+coordinates make it strong for P1 (whose tail is light, and where it helped) but break P4. We tried two remedies:
+- **a larger β in log coordinates;**
+- **per-player coordinates** (package option `--sobolev-coordinates physical,physical,log,log`: player i's critic
+  takes the Sobolev term in player i's coordinates).
 
-| | value-only | β = 0.025 | β = 0.05 | β = 0.1 |
-|---|---|---|---|---|
-| players 1–3: final / previous round / last best responses | 3.61 / 3.58 / 3.78% | 3.42 / 3.49 / 3.43% | 3.13 / 3.24 / 3.17% | **2.94 / 2.99 / 2.97%** |
-| players 1–3, rounds 31–40: mean (min–max) | 3.89% (3.58–4.16) | 3.85% (3.42–4.44) | 3.49% (3.13–3.79) | **3.20% (2.94–3.51)** |
-| P1 / P2 / P3 | 2.96 / 4.19 / 5.24% | 2.90 / 4.20 / 4.56% | 2.75 / 3.98 / 3.76% | 2.44 / 3.80 / 3.92% |
-| low wealth / t = 0, players 1–3 | 6.80 / 5.00% | 6.52 / 4.73% | 6.44 / 4.23% | 6.15 / 3.87% |
-| P4 absolute RMS (FD effort RMS 0.0021) | 0.0015 | 0.0017 | 0.0016 | 0.0016 |
-| final probes | P3 −6.3e-4, significant | none significant | none significant | none significant |
-| training time | 1.1 h | 2.6 h | 2.7 h | 2.0 h |
+All runs use validated score fits.
 
-![Sobolev beta sweep](figures/fig5_sobolev_beta.png)
+| | P1–P3: final | P1–P3, rounds 31–40: mean (min–max) | P1 / P2 / P3 (final) | P4 abs. RMS | low wealth / t = 0 | training |
+|---|---|---|---|---|---|---|
+| value-only | 3.61% | 3.89% (3.58–4.16) | 2.96 / 4.19 / 5.24% | 0.0015 | 6.80 / 5.00% | 1.1 h |
+| log, β = 0.025 | 3.42% | 3.85% (3.42–4.44) | 2.90 / 4.20 / 4.56% | 0.0017 | 6.52 / 4.73% | 2.6 h |
+| log, β = 0.05 | 3.13% | 3.49% (3.13–3.79) | 2.75 / 3.98 / 3.76% | 0.0016 | 6.44 / 4.23% | 2.7 h |
+| log, β = 0.1 | **2.94%** | 3.20% (2.94–3.51) | 2.44 / 3.80 / 3.92% | 0.0016 | 6.15 / 3.87% | 2.0 h |
+| log, β = 0.2 | 3.17% | 3.09% (2.98–3.26) | 2.31 / 4.98 / 4.22% | 0.0017 | 6.12 / 3.96% | 2.1 h |
+| physical, β = 0.025 | 2.87% | 3.07% (2.87–3.29) | 1.89 / 4.65 / 4.12% | **0.015** (P4 fails) | 5.94 / 3.86% | 2.7 h |
+| P1–P3 physical, P4 log, β = 0.025 | 3.09% | 3.14% (2.96–3.37) | 2.02 / 5.19 / 4.31% | 0.0014 | 5.96 / 4.14% | 2.8 h |
+| P1–P2 physical, P3–P4 log, β = 0.025 | **2.92%** | **3.07% (2.86–3.24)** | 1.81 / 4.09 / 4.89% | 0.0016 | **5.69 / 3.86%** | 2.7 h |
 
-- **The error falls steadily with β.** At β = 0.1, the whole range over rounds 31–40 (2.94–3.51%) lies below
-  the value-only range (3.58–4.16%), so the gain is larger than the round-to-round noise (one seed).
-- **Where the gain comes from.**
-  - It is mostly on P1, at every wealth level: low wealth 15.9% vs 18.4%, wealth 0.05–0.2 8.5% vs 10.7%.
-  - P2 improves at middle wealth, P3 at high wealth.
-  - P3 at low-to-middle wealth does not improve (28.6% vs 26.5%).
-  - P4 stays at the FD level.
-- **Cost.** About 2× the time per round.
+![Sobolev variants](figures/fig5_sobolev_variants.png)
 
-**Running now (pending).** **Per-player coordinates** at β = 0.025, on 4-player CRRA against FD:
-`--sobolev-coordinates physical,physical,physical,log` and `physical,physical,log,log`. Players with light tails
-keep the physical coordinates that helped P1; P4 uses log coordinates. Possible next steps: β = 0.2 on 4-player
-CRRA, and the larger β on the ten-player games.
+- **A stronger term helps.** In log coordinates the error falls from β = 0.025 to β = 0.1 and levels off by
+  β = 0.2 (late-round mean 3.20% and 3.09%).
+- **The right coordinates per player help as much.** P1–P2 physical, P3–P4 log, at the original β = 0.025, is as
+  accurate as all-physical (late-round mean 3.07%) without breaking P4, and has the lowest low-wealth error
+  (5.69%).
+- **The improved variants all cluster near 3.1%.** Their ranges over rounds 31–40 lie entirely below the
+  value-only range (3.58–4.16%): one seed, but the gain is larger than the round-to-round noise.
+- **Where the gain comes from.** Mostly P1, at every wealth level (with β = 0.1: low wealth 15.9% vs 18.4%,
+  wealth 0.05–0.2 8.5% vs 10.7%), then P3 at high wealth. P2 moves either way between variants, and P3 at
+  low-to-middle wealth does not improve.
+- **P4 stays at the FD level** in every log or per-player variant, and no final probe is significant.
+- **Cost.** About 2× the time per round of value-only.
+
+### Ten players with a larger weight
+
+| held-out vs Nash: final (monitor average, rounds 31–40) | value-only | β = 0.025 | β = 0.1 |
+|---|---|---|---|
+| CARA (physical coordinates) | 0.123% (0.160%) | **0.112%** (0.153%) | 0.177% (0.153%) |
+| linear (physical coordinates) | 0.101% (0.132%) | **0.072%** (0.129%) | 0.141% (0.159%) |
+
+CARA and linear wealth can be negative, so they use physical coordinates, and they have no heavy tails. Their
+errors are already at the ~0.1–0.2% noise floor, and β = 0.1 does not help (linear is slightly worse); β = 0.025
+stays the choice there.
+
+**Running now (pending).** Ten-player CRRA with β = 0.1 in log coordinates; there it can only be compared with
+value-only (no reference).
 
 ---
 

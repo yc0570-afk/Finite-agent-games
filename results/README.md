@@ -19,6 +19,11 @@ and probes. The full `report.json` and `checkpoint.pt` files stay on Della
 | [`fpd10_linear_eta05_exp_seed0_v1`](runs/fpd10_linear_eta05_exp_seed0_v1/fp_summary.md) | linear, 10 players, eta = 0.5, exp actors | 40 | held-out vs Nash 0.225% | 7.4 h |
 | [`fpd10_linear_eta05_sob0025_seed0_v1`](runs/fpd10_linear_eta05_sob0025_seed0_v1/fp_summary.md) | linear, 10 players, eta = 0.5, Sobolev critic beta = 0.025 | 40 | held-out vs Nash 0.139% | 10.4 h |
 | [`fpd10_linear_eta05_sobval_seed0_v1`](runs/fpd10_linear_eta05_sobval_seed0_v1/fp_summary.md) | linear, 10 players, eta = 0.5, Sobolev critic beta = 0.025, validated score | 40 | held-out vs Nash 0.072% | 7.6 h |
+| [`fpd10_cara_eta05_expfix_seed0_v1`](runs/fpd10_cara_eta05_expfix_seed0_v1/fp_summary.md) | cara, 10 players, eta = 0.5, exp actors, label weight 0.03, one-sided near-zero | 40 | held-out vs Nash 0.152% | 3.4 h |
+| [`fpd10_linear_eta05_expfix_seed0_v1`](runs/fpd10_linear_eta05_expfix_seed0_v1/fp_summary.md) | linear, 10 players, eta = 0.5, exp actors, label weight 0.03, one-sided near-zero | 40 | held-out vs Nash 0.132% | 5.1 h |
+| [`fpd10_crra_eta05_expfix_seed0_v1`](runs/fpd10_crra_eta05_expfix_seed0_v1/fp_summary.md) | crra, 10 players, eta = 0.5, exp actors, label weight 0.03, one-sided near-zero | 40 | largest probe gain 4.7e-04 (not significant) | 8.7 h |
+| [`fpd10_cara_eta05_sobval_b01_seed0_v1`](runs/fpd10_cara_eta05_sobval_b01_seed0_v1/fp_summary.md) | cara, 10 players, eta = 0.5, Sobolev critic beta = 0.1, validated score | 40 | held-out vs Nash 0.177% | 4.9 h |
+| [`fpd10_linear_eta05_sobval_b01_seed0_v1`](runs/fpd10_linear_eta05_sobval_b01_seed0_v1/fp_summary.md) | linear, 10 players, eta = 0.5, Sobolev critic beta = 0.1, validated score | 40 | held-out vs Nash 0.141% | 6.5 h |
 | [`fpdamp10_cara_eta04_seed0_v1`](runs/fpdamp10_cara_eta04_seed0_v1/fp_summary.md) | cara, 10 players, eta = 0.4 | 40 | held-out vs Nash 0.172% | 4.5 h |
 | [`fpdamp10_cara_eta05_seed0_v1`](runs/fpdamp10_cara_eta05_seed0_v1/fp_summary.md) | cara, 10 players, eta = 0.5 | 40 | held-out vs Nash 0.123% | 3.6 h |
 | [`fpdamp10_crra_eta03_seed0_v1`](runs/fpdamp10_crra_eta03_seed0_v1/fp_summary.md) | crra, 10 players, eta = 0.3 | 50 | largest probe gain 4.7e-04 (not significant) | 11.7 h |
@@ -27,6 +32,9 @@ and probes. The full `report.json` and `checkpoint.pt` files stay on Della
 | [`fpdamp10_linear_eta05_seed0_v1`](runs/fpdamp10_linear_eta05_seed0_v1/fp_summary.md) | linear, 10 players, eta = 0.5 | 40 | held-out vs Nash 0.101% | 7.3 h |
 | [`fpd4_crra_eta05_exp_seed0_v1`](runs/fpd4_crra_eta05_exp_seed0_v1/fp_summary.md) | crra, 4 players, eta = 0.5, exp actors | 40 | FD, players 1–3: 4.41% | 1.7 h |
 | [`fpd4_crra_eta05_expfix_seed0_v1`](runs/fpd4_crra_eta05_expfix_seed0_v1/fp_summary.md) | crra, 4 players, eta = 0.5, exp actors, label weight 0.03, one-sided near-zero | 40 | FD, players 1–3: 3.39% | 1.7 h |
+| [`fpd4_crra_eta05_sobfix_b02_seed0_v1`](runs/fpd4_crra_eta05_sobfix_b02_seed0_v1/fp_summary.md) | crra, 4 players, eta = 0.5, Sobolev critic beta = 0.2, log coordinates, validated score | 40 | FD, players 1–3: 3.17% | 2.1 h |
+| [`fpd4_crra_eta05_sobmix3_seed0_v1`](runs/fpd4_crra_eta05_sobmix3_seed0_v1/fp_summary.md) | crra, 4 players, eta = 0.5, Sobolev critic beta = 0.025, coordinates P1-P3 physical, P4 log, validated score | 40 | FD, players 1–3: 3.09% | 2.8 h |
+| [`fpd4_crra_eta05_sobmix2_seed0_v1`](runs/fpd4_crra_eta05_sobmix2_seed0_v1/fp_summary.md) | crra, 4 players, eta = 0.5, Sobolev critic beta = 0.025, coordinates P1-P2 physical, P3-P4 log, validated score | 40 | FD, players 1–3: 2.92% | 2.7 h |
 | [`fpd4_crra_eta05_sob0025_seed0_v1`](runs/fpd4_crra_eta05_sob0025_seed0_v1/fp_summary.md) | crra, 4 players, eta = 0.5, Sobolev critic beta = 0.025 | 40 | FD, players 1–3: 5.72% | 1.9 h |
 | [`fpd4_crra_eta05_sobfix_b005_seed0_v1`](runs/fpd4_crra_eta05_sobfix_b005_seed0_v1/fp_summary.md) | crra, 4 players, eta = 0.5, Sobolev critic beta = 0.05, log coordinates, validated score | 40 | FD, players 1–3: 3.13% | 2.7 h |
 | [`fpd4_crra_eta05_sobfix_b01_seed0_v1`](runs/fpd4_crra_eta05_sobfix_b01_seed0_v1/fp_summary.md) | crra, 4 players, eta = 0.5, Sobolev critic beta = 0.1, log coordinates, validated score | 40 | FD, players 1–3: 2.94% | 2.0 h |
@@ -40,6 +48,7 @@ and probes. The full `report.json` and `checkpoint.pt` files stay on Della
 
 - [`fp_fd_compare_crra_exp_v1`](fd_compare/fp_fd_compare_crra_exp_v1/report.md): latent value-only, original Sobolev, exp.
 - [`fp_fd_compare_crra_expfix_v1`](fd_compare/fp_fd_compare_crra_expfix_v1/report.md): latent value-only, exp with the original loss, exp with the fixed loss; adds a table by player, own wealth and FD participation.
+- [`fp_fd_compare_crra_sobmix_v1`](fd_compare/fp_fd_compare_crra_sobmix_v1/report.md): value-only and the Sobolev variants: physical coordinates, log coordinates at β = 0.025, 0.1, 0.2, and the two per-player choices.
 - [`fp_fd_compare_crra_sobbeta_v1`](fd_compare/fp_fd_compare_crra_sobbeta_v1/report.md): value-only and the fixed Sobolev critic at β = 0.025, 0.05, 0.1.
 - [`fp_fd_compare_crra_sobfix_v1`](fd_compare/fp_fd_compare_crra_sobfix_v1/report.md): value-only, original Sobolev, and the three fixed variants (log + validated score, log only, validated score only).
 
@@ -47,5 +56,4 @@ Relative error = RMS(a − a_FD) / RMS(a_FD) per player on 64,000 query states f
 
 ## Pending (running on Della, will be added)
 
-- `fpd10_cara_eta05_expfix_seed0_v1`, `fpd10_linear_eta05_expfix_seed0_v1`, `fpd10_crra_eta05_expfix_seed0_v1`: ten-player runs of the exp actor with the fixed loss.
-- `fpd4_crra_eta05_sobmix3_seed0_v1`, `fpd4_crra_eta05_sobmix2_seed0_v1`: Sobolev with per-player coordinates.
+- `fpd10_crra_eta05_sobfix_b01_seed0_v1`: ten-player CRRA, Sobolev β = 0.1 in log coordinates.
