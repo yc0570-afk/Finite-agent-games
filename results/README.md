@@ -15,6 +15,7 @@ and probes. The full `report.json` and `checkpoint.pt` files stay on Della
 | [`fpd10_crra_eta05_exp_seed0_v1`](runs/fpd10_crra_eta05_exp_seed0_v1/fp_summary.md) | crra, 10 players, eta = 0.5, exp actors | 40 | largest probe gain 3.3e-04 (not significant) | 8.4 h |
 | [`fpd10_crra_eta05_sob0025_seed0_v1`](runs/fpd10_crra_eta05_sob0025_seed0_v1/fp_summary.md) | crra, 10 players, eta = 0.5, Sobolev critic beta = 0.025 | 40 | largest probe gain 3.3e-04 (not significant) | 8.5 h |
 | [`fpd10_crra_eta05_sobfix_seed0_v1`](runs/fpd10_crra_eta05_sobfix_seed0_v1/fp_summary.md) | crra, 10 players, eta = 0.5, Sobolev critic beta = 0.025, log coordinates, validated score | 40 | largest probe gain 5.8e-04 (not significant) | 12.2 h |
+| [`fpd10_crra_eta05_sobfix_b01_seed0_v1`](runs/fpd10_crra_eta05_sobfix_b01_seed0_v1/fp_summary.md) | crra, 10 players, eta = 0.5, Sobolev critic beta = 0.1, log coordinates, validated score | 40 | largest probe gain 9.0e-04 (P2, significant) | 10.6 h |
 | [`fpd10_linear_eta055_seed0_v1`](runs/fpd10_linear_eta055_seed0_v1/fp_summary.md) | linear, 10 players, eta = 0.55 | 20 | held-out vs Nash 48.710% | 3.5 h |
 | [`fpd10_linear_eta05_exp_seed0_v1`](runs/fpd10_linear_eta05_exp_seed0_v1/fp_summary.md) | linear, 10 players, eta = 0.5, exp actors | 40 | held-out vs Nash 0.225% | 7.4 h |
 | [`fpd10_linear_eta05_sob0025_seed0_v1`](runs/fpd10_linear_eta05_sob0025_seed0_v1/fp_summary.md) | linear, 10 players, eta = 0.5, Sobolev critic beta = 0.025 | 40 | held-out vs Nash 0.139% | 10.4 h |
@@ -53,7 +54,3 @@ and probes. The full `report.json` and `checkpoint.pt` files stay on Della
 - [`fp_fd_compare_crra_sobfix_v1`](fd_compare/fp_fd_compare_crra_sobfix_v1/report.md): value-only, original Sobolev, and the three fixed variants (log + validated score, log only, validated score only).
 
 Relative error = RMS(a − a_FD) / RMS(a_FD) per player on 64,000 query states from the FD equilibrium path; "players 1–3" pools players 1–3. Player 4 barely mines in the FD Nash (effort RMS 0.0021), so its absolute RMS is reported instead.
-
-## Pending (running on Della, will be added)
-
-- `fpd10_crra_eta05_sobfix_b01_seed0_v1`: ten-player CRRA, Sobolev β = 0.1 in log coordinates.

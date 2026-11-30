@@ -37,6 +37,8 @@ Main points (all runs: seed 0, Princeton Della cluster):
    - **How much:** both bring the error against the FD Nash, averaged over rounds 31–40, from 3.89% (value-only)
      to about 3.1%, and the ranges do not overlap.
    - **CARA and linear:** already at their ~0.1–0.2% noise floor; a larger weight does not help there.
+   - **Ten-player CRRA:** β = 0.1 in log coordinates reaches the same profile as value-only and β = 0.025 (the
+     five largest miners within 1%); there is no reference to rank them.
 
    See [§5](#5-sobolev-critic).
 
@@ -454,8 +456,30 @@ CARA and linear wealth can be negative, so they use physical coordinates, and th
 errors are already at the ~0.1–0.2% noise floor, and β = 0.1 does not help (linear is slightly worse); β = 0.025
 stays the choice there.
 
-**Running now (pending).** Ten-player CRRA with β = 0.1 in log coordinates; there it can only be compared with
-value-only (no reference).
+### Ten-player CRRA with a larger weight
+
+Log coordinates and validated score fits. There is no reference for ten-player CRRA, so the runs are compared
+with each other: mean effort of each player on the monitor states, averaged over rounds 31–40, and final probes.
+
+| | value-only | β = 0.025 | β = 0.1 |
+|---|---|---|---|
+| mean effort P1 / P2 / P3 / P4 / P5 | .883 / .661 / .489 / .299 / .150 | .876 / .654 / .494 / .299 / .152 | .877 / .656 / .488 / .301 / .151 |
+| mean effort P6 / P7 / P8 / P9 / P10 | .0938 / .0457 / .0288 / .0105 / .0056 | .0968 / .0470 / .0291 / .0114 / .0056 | .0976 / .0470 / .0289 / .0110 / .0054 |
+| difference from value-only | — | P1–P8 within 3.2%, P9 +8.6% | P1–P5 within 0.8%, P6 +4.1%, P9 +5.0%, P10 −3.0% |
+| last round with a significant gain | 8 | 28 | 8 |
+| final probes (64 steps) | none significant (largest gain 4.5e-4) | none significant (largest gain 5.8e-4) | P2 significant: gain 9.0e-4, 95% CI of the cost change [−1.6e-3, −1.7e-4]; the other nine not |
+| rejections | 1 | 2 | 0 |
+| training | 6.3 h | 12.2 h | 10.6 h |
+
+- **The three runs reach the same profile.** The five largest miners agree within 1%. The small miners (efforts
+  0.005–0.1) differ by up to 4–9%, more than their round-to-round variation within one run (0.3–6%), and the
+  two Sobolev runs agree with each other (within 3.4% for P1–P10) more than with value-only on P6 and P9. With
+  one seed per setting we cannot tell whether that is the Sobolev term or run-to-run variation.
+- **No reference, so no ranking.** A gain like the one on 4-player CRRA (mostly P1's) cannot be shown here.
+- **One probe is significant** (β = 0.1, P2: a deviation lowers its cost by 9.0e-4 at 64 steps, 2.4 SE, and
+  9.7e-4 at 128 steps, 2.6 SE). Value-only and β = 0.025 had none here; value-only 4-player CRRA had one of
+  similar size (P3, −6.3e-4). P2's mean effort is within 0.7% of value-only. With one seed we cannot tell noise
+  across ten probes from a small real error.
 
 ---
 
