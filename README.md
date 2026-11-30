@@ -24,7 +24,9 @@ Main points (all runs: seed 0, Princeton Della cluster):
      exp 4.41%) and on ten-player linear (late-round average 0.135% vs 0.132%; original exp 0.238%).
    - **Ten-player CARA:** the gap only narrows (0.152% vs 0.123%; original exp 0.169%).
    - **What the fix cannot change:** exp is still slower on CRRA (+38–52%), and it has no exact zeros (inactive
-     players sit near $10^{-8}$).
+     players ended near $4\times10^{-8}$, a training outcome rather than a value set by the loss).
+   - **What the fix is:** standard ingredients (rebalancing an auxiliary loss term; a one-sided quadratic penalty
+     for near-zero targets) with hand-chosen values, validated on our runs.
 
    See [§4](#4-latent-vs-exp-actor).
 5. **Sobolev critic.** The original Sobolev critic hurt CRRA badly (4-player error vs FD 3.61% → 5.72%). We found
@@ -209,11 +211,18 @@ at $f=\log$ of the latent start). The output $q$ is the effort (CARA, linear) or
 |---|---|---|
 | output | $q=\max(f,0)^3$: exact zeros | $q=\exp(\min(f,\log 50))>0$ |
 | label $f^{\ast}$ for a target $q^{\ast}$ | $\sqrt[3]{q^{\ast}}$; exits slightly below 0 ($\ge -0.125$) | $\log(\mathrm{clip}(q^{\ast},10^{-4},50))$ |
-| inactive players | exactly 0 | about $10^{-4}$ (inactive means effort ≤ $10^{-3}$) |
+| inactive players | exactly 0 | about $10^{-4}$ (original loss), about $4\times10^{-8}$ (fixed loss); inactive means effort ≤ $10^{-3}$ |
 
 The actor is fitted to the best-response targets $y$ with a mixed loss of the **effort error** and a **label
 term** (`training.fit_actor`):
-$$L(f)=\frac{(a(f)-y)^2}{s^2} + \beta\,(f-f^{\ast})^2,\qquad \beta=0.3.$$
+$$L(f)=\frac{(a(f)-y)^2}{s^2} + \beta\,(f-f^{\ast})^2,\qquad \beta=0.3,$$
+with $s$ the RMS of the targets in the table (at least 0.05). The effort term matches the evaluation metric. The
+label term is an auxiliary term in the network-output coordinate: its gradient $2(f-f^{\ast})$ does not vanish
+where the effort term's gradient, which carries the factor $a'(f)$, does. For latent, $a'(f)=0$ for $f\le0$, so
+without it a player who has exited could not re-enter; for exp, $a'(f)=a$ is tiny at tiny efforts. Both terms
+vanish together when $a(f)=y$ exactly; the weight $\beta$ matters through the optimization and through how fitting
+errors are traded off across rows. For latent, the label term is a two-sided square around the exit label
+$-0.125$, even though every $f\le 0$ gives the same zero effort.
 
 ### Results (original loss, η = 0.5, seed 0)
 
@@ -231,11 +240,19 @@ middle players (CARA P4, P5; linear P6; 4-player CRRA P2, P3).
 
 ### Why exp lost, and the fix
 
-- **The label term is much heavier for exp.** The local weight of the label term relative to the effort term is
+- **The label term is much heavier for exp.** For an unclipped positive target and a prediction near it,
+  $f-f^{\ast}\approx (a-y)/a'(f)$, so the local weight of the label term relative to the effort term is
   $\beta s^2/(a'(f))^2$. With $a'(f)=3q^{2/3}$ (latent) versus $q$ (exp):
   $$R_{\exp}/R_{\text{latent}}=9\,q^{-2/3}\;\ge 9\quad(q\le 1).$$
-  With the same $\beta$, exp fits labels much more than efforts.
-- **Near-zero targets are labelled $\log 10^{-4}$**, which pulls those states toward effort $10^{-4}$.
+  For exp the label term is a squared relative error, $\beta\,(a-y)^2/y^2$, so rows with small targets in a
+  table of larger ones get a large weight. Example with $s=0.3$: at $y=0.3$ and a 10% error, the label term is
+  27% of the effort term for exp and 1.4% for latent; at $y=0.01$ it is 245 times the effort term for exp and
+  1.3 times for latent.
+- **Zero and near-zero targets get the clipped label $\log 10^{-4}$** (CARA, linear: effort $10^{-4}$; CRRA:
+  spending rate $10^{-4}$, that is effort $10^{-4}x_i/c_i$). This is an anchor of the label term, not a floor on
+  the output: the two-sided square pulls the output toward it from above and from below. With $\beta=0.3$, an
+  exit row predicted at effort $10^{-3}$ has a label term of 1.59, about 160 times the effort term of an ordinary
+  row with a 10% error at $y=0.3$.
 - **Frozen-target test** (4-player CRRA). Both actors fit the same target table, built from the round-40 critic
   and rivals, from the same start. Held-out absolute RMSE of effort after 200 Adam steps (the per-round budget):
 
@@ -245,12 +262,20 @@ middle players (CARA P4, P5; linear P6; 4-player CRRA P2, P3).
   | P3 | 0.083 | 0.206 | 0.087 |
 
   With long budgets (10,000 steps) a gap remains on P3: 0.0226 (latent) vs 0.0281 (exp, fixed loss).
-- **Fix** (`--actor-latent-weight 0.03 --exp-near-zero one_sided`):
-  - $\beta=0.03$;
-  - rows with target $y\le10^{-3}$ only penalize $f$ **above** the log-threshold: $\beta\,[f-\log(c\,10^{-3}/x)]_+^2$.
+- **Fix** (`--actor-latent-weight 0.03 --exp-near-zero one_sided`). Only the label term changes:
+  - $\beta=0.03$. This was not tuned: at $q=0.3$ the local match to latent is about 0.015.
+  - On rows whose effort target is $y\le10^{-3}$ (exits included), the label term becomes one-sided,
+    $\beta\,[f-f_{\text{off}}]_+^2$ with $f_{\text{off}}=\log(c_i10^{-3}/x_i)$ (CRRA) or $\log 10^{-3}$ (CARA,
+    linear): it asks only for effort ≤ $10^{-3}$, not for a point value. Every other row keeps
+    $\beta\,(f-f^{\ast})^2$.
+  - The effort term is unchanged on every row: near-zero rows are still fitted to their own target $y$, and rows
+    with $y=0$ keep being pushed toward zero.
 
-  In a formal-size pilot, round-2 actor fit errors dropped from 0.109 / 0.113 / 0.111 / 0.023 to
-  0.045 / 0.050 / 0.057 / 0.014 (P1–P4).
+  Both are standard ingredients (rebalancing an auxiliary loss term; a one-sided quadratic penalty for an
+  inequality, as for censored targets). The values are hand-chosen; $10^{-3}$ is the threshold at which a player
+  counts as inactive. In a formal-size pilot, round-2 actor fit errors dropped from 0.109 / 0.113 / 0.111 / 0.023
+  to 0.045 / 0.050 / 0.057 / 0.014 (P1–P4).
+
 ### Result of the fix: full run, 4-player CRRA vs FD (η = 0.5, seed 0)
 
 | | latent | exp, original loss | exp, fixed loss |
@@ -266,9 +291,13 @@ middle players (CARA P4, P5; linear P6; 4-player CRRA P2, P3).
 
 ![Latent vs exp, four-player CRRA vs FD](figures/fig2_exp_actor_fd.png)
 
-- The fix removes exp's gap. The original exp lost most on P2 and P3 at middle and high wealth. There the fixed
-  exp is now as accurate as latent or better (P3 at wealth ≥ 0.5: 3.1% vs 4.5% latent vs 5.6% original).
-- One gap remains: P3 at low-to-middle wealth (0.05–0.2), 32.6% vs 26.5% for latent.
+- The fix removes exp's gap. By own-wealth bucket (states where the FD Nash mines), the original exp was worse
+  than latent in every bucket of P2 and P3. Most of its aggregate gap came from middle and high wealth, where most
+  states are. At wealth ≥ 0.2 the fixed exp is as accurate as latent or better (P3 at wealth ≥ 0.5: 3.1% vs 4.5%
+  latent vs 5.6% original).
+- One gap remains: P3 at low-to-middle wealth (0.05–0.2), 32.6% vs 26.5% for latent. There both underspend (mean
+  effort 0.053 and 0.052 vs FD 0.069). The original exp had the largest relative error in this bucket (49.8%)
+  with a mean effort close to FD (0.063), so its error there was scatter rather than a downward bias.
 - The differences between latent and the fixed exp (about 0.2 percentage points) are within single-seed noise.
 - During training, the fixed loss never labelled a positive target at the floor. In the last rounds, 20–30% of
   the near-zero rows of P2 and P3 (2–3% of all their rows) were fitted above the threshold. Only the effort term
@@ -289,11 +318,15 @@ middle players (CARA P4, P5; linear P6; 4-player CRRA P2, P3).
 - **Linear.** The gap is gone. Over the last ten rounds the fixed exp averages 0.135%, against 0.132% for latent;
   the final 0.132% vs 0.101% is within that round-to-round range. Per player, the fixed exp is better on the
   smallest active miner (P7 0.35% vs 1.38%) and worse on P1 (0.17% vs 0.06%).
-- **CARA.** The gap only narrows (0.152% vs 0.123%, original 0.169%). Most of it is the smallest active miner,
-  P6: 1.04% vs 0.88%.
+- **CARA.** The gap only narrows (0.152% vs 0.123%, original 0.169%). Per player (P1–P6), fixed exp 0.15 /
+  0.08 / 0.06 / 0.21 / 0.16 / 1.04% vs latent 0.15 / 0.04 / 0.07 / 0.04 / 0.12 / 0.88%; the largest differences
+  are P4 and P6. The fixed exp's P6 moves between rounds (previous round: 0.47%, against 0.86% for latent), so part
+  of the gap may be single-seed noise.
 - **CRRA.** The fixed exp agrees with latent, and no probe is significant.
-- **Inactive players.** The one-sided term lets inactive players fall to about $10^{-8}$ (the original loss held
-  them at $10^{-4}$). In practice that is zero, though still not exact.
+- **Inactive players.** With the fixed loss, inactive players ended near $4\times10^{-8}$. Below the threshold
+  the label term no longer acts, and the effort term (target 0) keeps pushing effort down. The original loss
+  anchored these states near $10^{-4}$ through the label. The value $4\times10^{-8}$ is a training outcome, not
+  set by the loss; in practice it is zero, though not exact.
 
 Things the loss fix cannot change: exp has no exact zeros, and it is slower on CRRA (+52% on 4 players, +38% on
 10 players; on CARA and linear it was not slower).
