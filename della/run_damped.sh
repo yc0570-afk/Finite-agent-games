@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Called by damped.slurm inside the allocation:
+#   MODEL PLAYERS ETA ROUNDS OUTPUT SEED BETA ACTOR COORDINATES VALIDATION_GAMES REFRESH_GAMES
+#   LABEL_WEIGHT NEAR_ZERO NEAR_ZERO_EFFORT [--resume]
+# (BETA: the Sobolev critic weight, 0 = value-only; ACTOR: latent or exp; COORDINATES: physical or log, or one
+#  entry per player, comma-separated, e.g. physical,physical,physical,log;
+#  VALIDATION_GAMES: score validation games, 0 = none; REFRESH_GAMES: games per score refresh;
+#  LABEL_WEIGHT: actor label-term weight; NEAR_ZERO: floor or one_sided; NEAR_ZERO_EFFORT: its effort tolerance)
+set -eo pipefail
+[[ -n ${SLURM_JOB_ID:-} ]] || {
+    echo 'Training must run in a Slurm allocation. Use bash della/submit_damped.sh ...' >&2
+    exit 2
+}
+[[ $# -ge 14 ]] || { echo 'Expected MODEL PLAYERS ETA ROUNDS OUTPUT SEED BETA ACTOR COORDINATES VALIDATION_GAMES REFRESH_GAMES LABEL_WEIGHT NEAR_ZERO NEAR_ZERO_EFFORT [--resume]' >&2; exit 2; }
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
+cd "$root"
+model=$1 players=$2 eta=$3 rounds=$4 output=$5 seed=$6 beta=$7 actor=$8 coordinates=$9 validation=${10} refresh=${11}
+auxweight=${12} nearzero=${13} nzeffort=${14}
+shift 14
+args=(--model "$model" --players "$players" --outer-damping "$eta" --outer-iterations "$rounds"
+      --output "$output" --seed "$seed" --sobolev-beta "$beta" --actor "$actor" --sobolev-coordinates "$coordinates"
+      --score-validation-games "$validation" --score-refresh-games "$refresh" --actor-latent-weight "$auxweight"
+      --exp-near-zero "$nearzero" --exp-near-zero-effort "$nzeffort" --workers "$players" --threads 1
+      --max-seconds 39600)
+if [[ ${1:-} == --resume ]]; then args+=(--resume); shift; fi
+[[ $# -eq 0 ]] || { echo "Unexpected arguments: $*" >&2; exit 2; }
+
+set +u
+module purge
+module load anaconda3/2026.7
+source "$(conda info --base)/etc/profile.d/conda.sh"
+conda activate finite-agent
+set -u
+export PYTHONUNBUFFERED=1 PYTHONNOUSERSITE=1 PYTHONDONTWRITEBYTECODE=1 MPLBACKEND=Agg
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1
+export MPLCONFIGDIR="${SLURM_TMPDIR:-${TMPDIR:-/tmp}}/fpd-matplotlib-${SLURM_JOB_ID}"
+mkdir -p "$MPLCONFIGDIR"
+echo "Job $SLURM_JOB_ID | code $root"
+echo "python -m finite_player_mining.fictitious_play ${args[*]}"
+python -u -m finite_player_mining.fictitious_play "${args[@]}"
