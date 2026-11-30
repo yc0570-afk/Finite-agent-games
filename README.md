@@ -24,8 +24,10 @@ Main points (all runs: seed 0, Princeton Della cluster):
    ten-player runs with the fixed loss are not done yet. See [§4](#4-latent-vs-exp-actor).
 5. **Sobolev critic.** The original Sobolev critic hurt CRRA badly (4-player error vs FD 3.61% → 5.72%). We found
    two causes, heavy-tailed noise in physical wealth coordinates and cumulative overfitting of the score network,
-   and fixed both. With the fixes, Sobolev matches value-only everywhere (3.42% vs 3.61%) but does not yet clearly
-   beat it. Two follow-ups are running (**pending**). See [§5](#5-sobolev-critic).
+   and fixed both. The fixed critic no longer hurts anywhere, and a larger weight now helps. On 4-player CRRA,
+   β = 0.1 gives **2.94%** against the FD Nash (value-only 3.61%); averaged over rounds 31–40 it gives 3.20%
+   (value-only 3.89%), and the two ranges do not overlap. Per-player coordinates are still running
+   (**pending**). See [§5](#5-sobolev-critic).
 
 **Contents.** [§0 The game](#0-the-game) · [§1 Algorithm](#1-one-algorithm-for-every-terminal-utility) ·
 [§2 Ten players](#2-ten-player-results) · [§3 Damped FP](#3-damped-simultaneous-fictitious-play) ·
@@ -340,14 +342,38 @@ Also measured on 4-player CRRA:
 - **validated score in physical coordinates:** 2.87% (P1 1.89% vs 2.96%), but P4 spends again (absolute RMS
   0.015).
 
-**Conclusion so far.** The fixed Sobolev critic is no longer harmful, but its gains are within single-seed noise
-(0.2–0.4 percentage points round to round).
+At β = 0.025 the fixed critic is no longer harmful, but its gains are within single-seed noise (0.2–0.4
+percentage points round to round).
 
-**Running now (pending).** Both use 4-player CRRA, compared against FD.
-- **β = 0.05 and 0.1 in log coordinates.** In log coordinates at β = 0.025 the Sobolev term is weak: its noise is
-  1–9% of the MSE term's.
-- **Per-player coordinates** (`--sobolev-coordinates physical,physical,physical,log`, and `physical,physical,log,log`).
-  Players with light tails keep the physical coordinates that helped P1; P4 uses log coordinates.
+### A larger weight helps (4-player CRRA vs FD, log coordinates, validated score)
+
+In log coordinates at β = 0.025 the Sobolev term is weak: its noise is only 1–9% of the MSE term's. So we raised β.
+
+| | value-only | β = 0.025 | β = 0.05 | β = 0.1 |
+|---|---|---|---|---|
+| players 1–3: final / previous round / last best responses | 3.61 / 3.58 / 3.78% | 3.42 / 3.49 / 3.43% | 3.13 / 3.24 / 3.17% | **2.94 / 2.99 / 2.97%** |
+| players 1–3, rounds 31–40: mean (min–max) | 3.89% (3.58–4.16) | 3.85% (3.42–4.44) | 3.49% (3.13–3.79) | **3.20% (2.94–3.51)** |
+| P1 / P2 / P3 | 2.96 / 4.19 / 5.24% | 2.90 / 4.20 / 4.56% | 2.75 / 3.98 / 3.76% | 2.44 / 3.80 / 3.92% |
+| low wealth / t = 0, players 1–3 | 6.80 / 5.00% | 6.52 / 4.73% | 6.44 / 4.23% | 6.15 / 3.87% |
+| P4 absolute RMS (FD effort RMS 0.0021) | 0.0015 | 0.0017 | 0.0016 | 0.0016 |
+| final probes | P3 −6.3e-4, significant | none significant | none significant | none significant |
+| training time | 1.1 h | 2.6 h | 2.7 h | 2.0 h |
+
+![Sobolev beta sweep](figures/fig5_sobolev_beta.png)
+
+- **The error falls steadily with β.** At β = 0.1, the whole range over rounds 31–40 (2.94–3.51%) lies below
+  the value-only range (3.58–4.16%), so the gain is larger than the round-to-round noise (one seed).
+- **Where the gain comes from.**
+  - It is mostly on P1, at every wealth level: low wealth 15.9% vs 18.4%, wealth 0.05–0.2 8.5% vs 10.7%.
+  - P2 improves at middle wealth, P3 at high wealth.
+  - P3 at low-to-middle wealth does not improve (28.6% vs 26.5%).
+  - P4 stays at the FD level.
+- **Cost.** About 2× the time per round.
+
+**Running now (pending).** **Per-player coordinates** at β = 0.025, on 4-player CRRA against FD:
+`--sobolev-coordinates physical,physical,physical,log` and `physical,physical,log,log`. Players with light tails
+keep the physical coordinates that helped P1; P4 uses log coordinates. Possible next steps: β = 0.2 on 4-player
+CRRA, and the larger β on the ten-player games.
 
 ---
 
