@@ -26,6 +26,7 @@ and probes. The full `report.json` and `checkpoint.pt` files stay on Della
 | [`fpdamp10_linear_eta04_seed0_v1`](runs/fpdamp10_linear_eta04_seed0_v1/fp_summary.md) | linear, 10 players, eta = 0.4 | 40 | held-out vs Nash 0.098% | 4.1 h |
 | [`fpdamp10_linear_eta05_seed0_v1`](runs/fpdamp10_linear_eta05_seed0_v1/fp_summary.md) | linear, 10 players, eta = 0.5 | 40 | held-out vs Nash 0.101% | 7.3 h |
 | [`fpd4_crra_eta05_exp_seed0_v1`](runs/fpd4_crra_eta05_exp_seed0_v1/fp_summary.md) | crra, 4 players, eta = 0.5, exp actors | 40 | FD, players 1–3: 4.41% | 1.7 h |
+| [`fpd4_crra_eta05_expfix_seed0_v1`](runs/fpd4_crra_eta05_expfix_seed0_v1/fp_summary.md) | crra, 4 players, eta = 0.5, exp actors, label weight 0.03, one-sided near-zero | 40 | FD, players 1–3: 3.39% | 1.7 h |
 | [`fpd4_crra_eta05_sob0025_seed0_v1`](runs/fpd4_crra_eta05_sob0025_seed0_v1/fp_summary.md) | crra, 4 players, eta = 0.5, Sobolev critic beta = 0.025 | 40 | FD, players 1–3: 5.72% | 1.9 h |
 | [`fpd4_crra_eta05_sobfix_seed0_v1`](runs/fpd4_crra_eta05_sobfix_seed0_v1/fp_summary.md) | crra, 4 players, eta = 0.5, Sobolev critic beta = 0.025, log coordinates, validated score | 40 | FD, players 1–3: 3.42% | 2.6 h |
 | [`fpd4_crra_eta05_soblog_seed0_v1`](runs/fpd4_crra_eta05_soblog_seed0_v1/fp_summary.md) | crra, 4 players, eta = 0.5, Sobolev critic beta = 0.025, log coordinates | 40 | FD, players 1–3: 3.43% | 1.8 h |
@@ -36,12 +37,12 @@ and probes. The full `report.json` and `checkpoint.pt` files stay on Della
 ## FD comparisons (four-player CRRA)
 
 - [`fp_fd_compare_crra_exp_v1`](fd_compare/fp_fd_compare_crra_exp_v1/report.md): latent value-only, original Sobolev, exp.
+- [`fp_fd_compare_crra_expfix_v1`](fd_compare/fp_fd_compare_crra_expfix_v1/report.md): latent value-only, exp with the original loss, exp with the fixed loss; adds a table by player, own wealth and FD participation.
 - [`fp_fd_compare_crra_sobfix_v1`](fd_compare/fp_fd_compare_crra_sobfix_v1/report.md): value-only, original Sobolev, and the three fixed variants (log + validated score, log only, validated score only).
 
 Relative error = RMS(a − a_FD) / RMS(a_FD) per player on 64,000 query states from the FD equilibrium path; "players 1–3" pools players 1–3. Player 4 barely mines in the FD Nash (effort RMS 0.0021), so its absolute RMS is reported instead.
 
 ## Pending (running on Della, will be added)
 
-- `fpd4_crra_eta05_expfix_seed0_v1`: exp actor with the fixed loss (finished; FD comparison running).
 - `fpd4_crra_eta05_sobfix_b005_seed0_v1`, `fpd4_crra_eta05_sobfix_b01_seed0_v1`: Sobolev, log coordinates, β = 0.05 and 0.1.
 - `fpd4_crra_eta05_sobmix3_seed0_v1`, `fpd4_crra_eta05_sobmix2_seed0_v1`: Sobolev with per-player coordinates.

@@ -18,8 +18,10 @@ Main points (all runs: seed 0, Princeton Della cluster):
    ten players. Linear stability theory predicts the damping threshold, and the network runs reproduce it
    (converge below it, cycle above it). See [§3](#3-damped-simultaneous-fictitious-play).
 4. **Latent vs exp actor.** With the original actor loss, `latent` ($q=\max(f,0)^3$, exact zeros) was as accurate
-   as or more accurate than `exp` ($q=e^f>0$) everywhere, and faster. We traced most of exp's gap to the actor
-   loss, not to the parametrization, and fixed it. The fixed full run has finished; its FD comparison is **pending**. See [§4](#4-latent-vs-exp-actor).
+   as or more accurate than `exp` ($q=e^f>0$) everywhere, and faster. We traced exp's gap to the actor loss, not
+   to the parametrization, and fixed it. With the fixed loss, exp matches latent on 4-player CRRA against the FD
+   Nash (3.39% vs 3.61%; original exp 4.41%). exp is still 52% slower there, and it has no exact zeros. The
+   ten-player runs with the fixed loss are not done yet. See [§4](#4-latent-vs-exp-actor).
 5. **Sobolev critic.** The original Sobolev critic hurt CRRA badly (4-player error vs FD 3.61% → 5.72%). We found
    two causes, heavy-tailed noise in physical wealth coordinates and cumulative overfitting of the score network,
    and fixed both. With the fixes, Sobolev matches value-only everywhere (3.42% vs 3.61%) but does not yet clearly
@@ -238,11 +240,32 @@ middle players (CARA P4, P5; linear P6; 4-player CRRA P2, P3).
 
   In a formal-size pilot, round-2 actor fit errors dropped from 0.109 / 0.113 / 0.111 / 0.023 to
   0.045 / 0.050 / 0.057 / 0.014 (P1–P4).
-- **Full 4-player CRRA run with the fix.** Finished (1 h 51 min). Its late-round best-response residuals are
-  lower than the original exp run's (rounds 22–24 and 40: 1.6, 2.6, 1.5, 1.7%, versus 3.5–7.2% for the original
-  exp run and 2.2–2.9% for latent). **FD comparison pending**; it will be added here.
+### Result of the fix: full run, 4-player CRRA vs FD (η = 0.5, seed 0)
 
-Things the loss fix cannot change: exp has no exact zeros, and it was 34–52% slower on CRRA.
+| | latent | exp, original loss | exp, fixed loss |
+|---|---|---|---|
+| players 1–3: final / previous round / last best responses | 3.61 / 3.58 / 3.78% | 4.41 / 4.62 / 4.83% | **3.39 / 3.45 / 3.50%** |
+| players 1–3, average over rounds 31–40 | 3.89% | 4.76% | **3.69%** |
+| P1 / P2 / P3 | 2.96 / 4.19 / 5.24% | 3.14 / 5.85 / 6.92% | 2.99 / 4.13 / 4.20% |
+| low wealth / t = 0, players 1–3 | 6.80 / 5.00% | 9.39 / 5.45% | 6.66 / 4.66% |
+| P4 absolute RMS (FD effort RMS 0.0021) | 0.0015 | 0.0018 | 0.0016 |
+| largest best-response residual, rounds 21–40 (mean) | 3.74% | 4.52% | 2.82% |
+| final probes | P3 −6.3e-4, significant | none significant | none significant |
+| training time | 1.1 h | 1.7 h | 1.7 h |
+
+![Latent vs exp, four-player CRRA vs FD](figures/fig2_exp_actor_fd.png)
+
+- The fix removes exp's gap. The original exp lost most on P2 and P3 at middle and high wealth. There the fixed
+  exp is now as accurate as latent or better (P3 at wealth ≥ 0.5: 3.1% vs 4.5% latent vs 5.6% original).
+- One gap remains: P3 at low-to-middle wealth (0.05–0.2), 32.6% vs 26.5% for latent.
+- The differences between latent and the fixed exp (about 0.2 percentage points) are within single-seed noise.
+- During training, the fixed loss never labelled a positive target at the floor. In the last rounds, 20–30% of
+  the near-zero rows of P2 and P3 (2–3% of all their rows) were fitted above the threshold. Only the effort term
+  pushes that residual effort down; on the states where the FD Nash does not mine, the fixed exp's absolute
+  error stays at 0.0004–0.0010.
+
+Things the loss fix cannot change: exp has no exact zeros, and it is 52% slower on 4-player CRRA (as before the
+fix). Ten-player runs with the fixed loss are the next step.
 
 ## 5. Sobolev critic
 
@@ -310,7 +333,7 @@ The same drift is visible in the 10-player CRRA run (figure below).
 | 10-player CRRA | — | P10's mean effort 29% below value-only | agrees with value-only (§2 table); no significant probes |
 | time per round | 1× | 1.4–1.7× | 1.0–2.3× |
 
-![Four-player CRRA vs FD](figures/fig2_four_player_crra_fd.png)
+![Sobolev, four-player CRRA vs FD](figures/fig4_sobolev_fd.png)
 
 Also measured on 4-player CRRA:
 - **log coordinates only:** 3.43%;
