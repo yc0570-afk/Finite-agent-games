@@ -62,6 +62,17 @@ simultaneous, 24a alternating). Key numbers are held-out errors vs the analytic 
 The archived summaries call the analytic benchmark "evaluation only": it is never a training target, but its state
 law gives the monitor states (README, *Scope and limitations*).
 
+## Random and perturbed starts (README §6)
+
+Exp actor with the fixed loss, η = 0.5, 40 rounds, seed 0; package 30a (`--actor-init`).
+
+| Run | Start | Key number | Training |
+|---|---|---|---:|
+| [`fpd10_cara_eta05_expfix_random_seed0_v1`](runs/fpd10_cara_eta05_expfix_random_seed0_v1/fp_summary.md) | random | held-out 0.283% (constant start 0.152%) | 4.6 h |
+| [`fpd10_linear_eta05_expfix_random_seed0_v1`](runs/fpd10_linear_eta05_expfix_random_seed0_v1/fp_summary.md) | random | held-out 0.483% (constant start 0.132%) | 6.9 h |
+| [`fpd4_crra_eta05_expfix_perturbed_seed0_v1`](runs/fpd4_crra_eta05_expfix_perturbed_seed0_v1/fp_summary.md) | perturbed | FD, players 1–3: 3.49% | 2.5 h |
+| [`fpd4_crra_eta05_expfix_random_seed0_v1`](runs/fpd4_crra_eta05_expfix_random_seed0_v1/fp_summary.md) | random | FD, players 1–3: 4.21% | 2.5 h |
+
 ## FD comparisons (four-player CRRA)
 
 - [`fp_fd_compare_crra_exp_v1`](fd_compare/fp_fd_compare_crra_exp_v1/report.md): latent value-only, original Sobolev, exp.
@@ -70,6 +81,7 @@ law gives the monitor states (README, *Scope and limitations*).
 - [`fp_fd_compare_crra_sobbeta_v1`](fd_compare/fp_fd_compare_crra_sobbeta_v1/report.md): value-only and the fixed Sobolev critic at β = 0.025, 0.05, 0.1.
 - [`fp_fd_compare_crra_sobfix_v1`](fd_compare/fp_fd_compare_crra_sobfix_v1/report.md): value-only, original Sobolev, and the three fixed variants (log + validated score, log only, validated score only).
 - [`fp_fd_compare_crra_damped_v1`](fd_compare/fp_fd_compare_crra_damped_v1/report.md): outer schemes: damped (η = 0.5), undamped simultaneous, averaged.
+- [`fp_fd_compare_crra_actorinit_v1`](fd_compare/fp_fd_compare_crra_actorinit_v1/report.md): latent, and exp with the fixed loss from the constant, perturbed and random starts.
 - [`fp_fd_compare_crra_sim_alt_v1`](fd_compare/fp_fd_compare_crra_sim_alt_v1/report.md): outer schemes: undamped simultaneous and alternating (default and other network bodies), averaged.
 
 Relative error = RMS(a − a_FD) / RMS(a_FD) per player on 64,000 query states from the FD equilibrium path; "players 1–3" pools players 1–3. Player 4 barely mines in the FD Nash (effort RMS 0.0021), so its absolute RMS is reported instead.

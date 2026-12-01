@@ -119,7 +119,7 @@ class RunTests(unittest.TestCase):
                 self.assertTrue(_equal(_load(a)[key], _load(b)[key]), key)
             self.assertEqual(_strip(whole['history']), _strip(resumed['history']))
             self.assertEqual(_strip(whole['final_probes']), _strip(resumed['final_probes']))
-            self.assertEqual(_load(a)['version'], 9)
+            self.assertEqual(_load(a)['version'], fp.CHECKPOINT_VERSION)
             self.assertIn('per-player coordinates (P1-P3 physical, P4 log', whole['critic_loss'])
             title = (Path(a) / 'fp_summary.md').read_text().splitlines()[0]
             self.assertIn('Sobolev critic beta = 0.025, coordinates P1-P3 physical, P4 log, validated score', title)

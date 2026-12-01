@@ -63,6 +63,22 @@ Gains, acceptance tests, final probes and evaluations do not use critics' Sobole
 critics, the same yardstick for every beta). beta = 0 creates no score and gives the value-only runs of package
 20261126a bitwise.
 
+Actor initialization (--actor-init, package FiniteAgentGames-Clean-DampedFP-RandomInit-20261130a; exp actors
+only). The exp actor's log output is f = f0 + N(t, x): f0 a constant, N the network (its last layer linear2).
+'constant' (default): f0 = log of the constant start (initial_action as effort, or the CRRA spending rate cost x
+initial_action / median initial wealth) and linear2 starts at zero, so every actor starts exactly at that
+constant; runs are bitwise identical to package 20261129b. 'perturbed': the same f0, with linear2 at PyTorch's
+default (random) initialization: a random policy around the constant start (on the monitor states, seeds
+0-2: the mean of N is between about -1.5 and 1.6 depending on the player, a per-player factor of about 0.2 to 5
+on the constant start; its standard deviation across states is about 0.35-0.7; |N| reaches about 2-3).
+'random': linear2 random and f0 = 0 (PyTorch's default initialization throughout, as the notebook packages had
+with another network body): q = exp(N), near 1 up to those factors (effort, or CRRA spending rate), whatever the
+number of players. The hidden layer (linear1) is the same draw in all three; the
+random start is drawn from the run's seed (a different seed, a different start). The CRRA monitor states are
+simulated under the fixed constant latent profile, so they do not depend on this choice. Latent actors keep the
+constant start (a random latent network has exact-zero regions where the effort term has no gradient).
+Checkpoint version 10.
+
 Per-player Sobolev coordinates (package FiniteAgentGames-Clean-DampedFP-PlayerCoords-20261129b).
 sobolev_coordinates may list one entry per player, comma-separated (e.g. 'physical,physical,physical,log', CRRA if
 any entry is 'log'): the Sobolev term of player i's critic is then taken in player i's coordinates in every critic
@@ -117,11 +133,12 @@ from .simulator import simulate
 from .sobolev import LogScoreNetwork, ScoreNetwork, score_matching_loss
 from .training import fit_critics, regression_data
 
-# 9: this package (per-player Sobolev coordinates). 8: package 20261129a. 7: package 20261128a. 6: package
-# 20261126d (actor_form). 5: package 20261126b (score states). 4: package 20261126a. 3: package 20261125a.
-# 3-8 are readable by load_run_profiles, not resumable here.
-CHECKPOINT_VERSION = 9
-READABLE_CHECKPOINTS = (3, 4, 5, 6, 7, 8, 9)
+# 10: this package (actor_init). 9: package 20261129b (per-player Sobolev coordinates). 8: package 20261129a.
+# 7: package 20261128a. 6: package 20261126d (actor_form). 5: package 20261126b (score states). 4: package
+# 20261126a. 3: package 20261125a. 3-9 are readable by load_run_profiles, not resumable here.
+CHECKPOINT_VERSION = 10
+READABLE_CHECKPOINTS = (3, 4, 5, 6, 7, 8, 9, 10)
+ACTOR_INITS = ('constant', 'perturbed', 'random')
 EXP_NEAR_ZERO = ('floor', 'one_sided')
 SOBOLEV_COORDINATES = ('physical', 'log')
 
@@ -286,6 +303,10 @@ class FPConfig:
     # (training.fit_actor). actor_latent_weight (above) is the label-term weight of both actor forms.
     exp_near_zero: str = 'floor'
     exp_near_zero_effort: float = 1e-3
+    # Package 20261130a (exp actors only): the start of the trained actors, f = f0 + N(t, x). 'constant' (default,
+    # package 20261129b): f0 = log(constant start), last layer of N at zero. 'perturbed': the same f0, last layer
+    # at PyTorch's default random initialization. 'random': last layer random and f0 = 0 (q = exp(N) near 1).
+    actor_init: str = 'constant'
 
     def __post_init__(self):
         if self.model not in MODELS:
@@ -338,6 +359,10 @@ class FPConfig:
         value = self.exp_near_zero_effort
         if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
             raise ValueError('exp_near_zero_effort must be finite and positive')
+        if self.actor_init not in ACTOR_INITS:
+            raise ValueError(f'actor_init must be one of {ACTOR_INITS}')
+        if self.actor_init != 'constant' and self.actor_form != 'exp':
+            raise ValueError("actor_init 'perturbed' and 'random' apply to exp actors only (--actor exp)")
         object.__setattr__(self, 'exp_near_zero_effort', float(value))
         beta = self.sobolev_beta
         if isinstance(beta, bool) or not isinstance(beta, (int, float)) or not math.isfinite(beta) or beta < 0:
@@ -522,27 +547,31 @@ def initial_actors(game, rounds, seed):
 
 def training_actors(game, config, rounds, seed):
     """The actors trained by fictitious play. Latent: initial_actors. Exp: networks.ExpRateActor (CRRA) or
-    ExpEffortActor (CARA, linear) with the same body, seed and initialization (last layer zero), whose constant
-    start f = log(start) is the latent actors' start: initial_action as effort, or the CRRA spending rate
-    cost x initial_action / median initial wealth. Both forms therefore start from the same policy."""
+    ExpEffortActor (CARA, linear) with the same body and seed. actor_init 'constant' (default): last layer zero
+    and the constant start f = log(start) of the latent actors (initial_action as effort, or the CRRA spending
+    rate cost x initial_action / median initial wealth), so both forms start from the same policy. 'perturbed':
+    the same constant plus the last layer at PyTorch's default random initialization. 'random': the random last
+    layer and no constant (f0 = 0). The hidden layer is the same draw in all three."""
     if config.actor_form == 'latent':
         return initial_actors(game, rounds, seed)
+    init = 'zero' if config.actor_init == 'constant' else 'default'
 
     def build():
         if game.config.drift_scheme == 'exponential':          # general CRRA: spending-rate actors
             median = math.exp(game.config.initial_mean)
-            actors = [ExpRateActor(game.n, i, cost, config.width, config.exp_floor, config.exp_cap)
+            actors = [ExpRateActor(game.n, i, cost, config.width, config.exp_floor, config.exp_cap, init=init)
                       for i, cost in enumerate(game.config.costs)]
             starts = [cost * config.initial_action / median for cost in game.config.costs]
         else:
-            actors = [ExpEffortActor(game.n, i, config.width, config.exp_floor, config.exp_cap)
+            actors = [ExpEffortActor(game.n, i, config.width, config.exp_floor, config.exp_cap, init=init)
                       for i in range(game.n)]
             starts = [config.initial_action] * game.n
         with torch.no_grad():
             for actor, start in zip(actors, starts):
                 if not config.exp_floor < start < config.exp_cap:
                     raise ValueError('The starting effort (or rate) must lie between exp_floor and exp_cap')
-                actor.initial_latent.fill_(math.log(start))
+                if config.actor_init != 'random':
+                    actor.initial_latent.fill_(math.log(start))
         return actors
     return [actor.double() for actor in _seeded(seed, build)]
 
@@ -1686,6 +1715,12 @@ def actor_description(config):
                  f'penalise f above log(native quantity at effort {config.exp_near_zero_effort:g})')
     if config.actor_latent_weight != .3:
         text += f'; label-term weight {config.actor_latent_weight:g}'
+    if config.actor_init == 'perturbed':
+        text += ('; perturbed start: the constant start plus the last layer at PyTorch\'s default random '
+                 'initialization (drawn from the seed)')
+    elif config.actor_init == 'random':
+        text += ('; random start: the last layer at PyTorch\'s default random initialization and no constant '
+                 '(q = exp(N) near 1; drawn from the seed), instead of the constant start above')
     return text
 
 
@@ -2087,6 +2122,7 @@ def write_summary(report, output):
              f"eta = {config['outer_damping']:g}" + (', exp actors' if config.get('actor_form') == 'exp' else '')
              + (f", label weight {config['actor_latent_weight']:g}" if config.get('actor_latent_weight', .3) != .3 else '')
              + (', one-sided near-zero' if config.get('exp_near_zero', 'floor') == 'one_sided' else '')
+             + (f", {config['actor_init']} start" if config.get('actor_init', 'constant') != 'constant' else '')
              + (f', Sobolev critic beta = {beta:g}' if beta else '')
              + (', log coordinates' if beta and config.get('sobolev_coordinates') == 'log' else '')
              + (f", coordinates {coordinates_label(config.get('sobolev_coordinates'))}"
@@ -2260,6 +2296,9 @@ def parse_args(argv=None):
                         help="exp actors: 'floor' (default, as package 20261126d) or 'one_sided' near-zero label term")
     parser.add_argument('--exp-near-zero-effort', type=float, default=None,
                         help='effort tolerance of the one-sided near-zero rows (default 1e-3)')
+    parser.add_argument('--actor-init', choices=ACTOR_INITS, default='constant',
+                        help="exp actors: 'constant' start (default, as package 20261129b), 'perturbed' (constant "
+                             "start plus a random last layer) or 'random' (random last layer, no constant)")
     return parser.parse_args(argv)
 
 
@@ -2276,6 +2315,8 @@ def main(argv=None):
         fields['exp_near_zero'] = args.exp_near_zero
     if args.exp_near_zero_effort is not None:
         fields['exp_near_zero_effort'] = args.exp_near_zero_effort
+    if args.actor_init != 'constant':
+        fields['actor_init'] = args.actor_init
     if args.mixture_prune is not None:
         fields['mixture_prune'] = args.mixture_prune
     config = (FPConfig(model=args.model, players=args.players, **fields) if args.mode == 'formal'

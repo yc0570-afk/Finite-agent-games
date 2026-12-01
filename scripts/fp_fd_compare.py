@@ -126,7 +126,8 @@ def main(argv=None):
                     sobolev_coordinates=config.sobolev_coordinates,
                     score_validation_games=config.score_validation_games,
                     actor_latent_weight=config.actor_latent_weight, exp_near_zero=config.exp_near_zero,
-                    exp_near_zero_effort=config.exp_near_zero_effort, policies=[])
+                    exp_near_zero_effort=config.exp_near_zero_effort,
+                    actor_init=getattr(config, 'actor_init', 'constant'), policies=[])
         for name, profile in profiles.items():
             a = evaluate(profile, t_all, x_all)
             if EVERY_ROUND.fullmatch(name):
@@ -183,7 +184,8 @@ def write_report(report, output):
                 if rows.get('sobolev_beta') and coordinates_label(rows.get('sobolev_coordinates', 'physical')) else '') + (
                 ', validated score' if rows.get('sobolev_beta') and rows.get('score_validation_games') else '') + (
                 f", label weight {rows['actor_latent_weight']:g}" if rows.get('actor_latent_weight', .3) != .3 else '') + (
-                ', one-sided near-zero' if rows.get('exp_near_zero', 'floor') == 'one_sided' else '')
+                ', one-sided near-zero' if rows.get('exp_near_zero', 'floor') == 'one_sided' else '') + (
+                f", {rows['actor_init']} start" if rows.get('actor_init', 'constant') != 'constant' else '')
             lines.append(f"| `{Path(run).name}` (eta {rows['outer_damping']:g}{critic}, {rows['completed_rounds']} rounds, "
                          f"{rows['status']}) | {name} | {rel} | {_pct(row['actions']['pooled_relative'])} | "
                          f"{_pct(row['actions'].get('pooled_relative_players_1_3'))} | {absolute} | "

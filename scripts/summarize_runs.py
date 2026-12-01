@@ -30,7 +30,8 @@ def summarize(folder):
                eta=config['outer_damping'],
                actor=config.get('actor_form', 'latent') + ''.join(v for v in (
                    f" (label weight {config['actor_latent_weight']:g})" if config.get('actor_latent_weight', .3) != .3 else '',
-                   ' (one-sided near-zero)' if config.get('exp_near_zero', 'floor') == 'one_sided' else '')),
+                   ' (one-sided near-zero)' if config.get('exp_near_zero', 'floor') == 'one_sided' else '',
+                   f" ({config['actor_init']} start)" if config.get('actor_init', 'constant') != 'constant' else '')),
                beta=config.get('sobolev_beta', 0.),
                sobolev_variant=', '.join(v for v in (
                    'log' if config.get('sobolev_coordinates') == 'log' else '',

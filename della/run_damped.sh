@@ -1,26 +1,28 @@
 #!/usr/bin/env bash
 # Called by damped.slurm inside the allocation:
 #   MODEL PLAYERS ETA ROUNDS OUTPUT SEED BETA ACTOR COORDINATES VALIDATION_GAMES REFRESH_GAMES
-#   LABEL_WEIGHT NEAR_ZERO NEAR_ZERO_EFFORT [--resume]
+#   LABEL_WEIGHT NEAR_ZERO NEAR_ZERO_EFFORT ACTOR_INIT [--resume]
 # (BETA: the Sobolev critic weight, 0 = value-only; ACTOR: latent or exp; COORDINATES: physical or log, or one
 #  entry per player, comma-separated, e.g. physical,physical,physical,log;
 #  VALIDATION_GAMES: score validation games, 0 = none; REFRESH_GAMES: games per score refresh;
-#  LABEL_WEIGHT: actor label-term weight; NEAR_ZERO: floor or one_sided; NEAR_ZERO_EFFORT: its effort tolerance)
+#  LABEL_WEIGHT: actor label-term weight; NEAR_ZERO: floor or one_sided; NEAR_ZERO_EFFORT: its effort tolerance;
+#  ACTOR_INIT: constant, perturbed or random)
 set -eo pipefail
 [[ -n ${SLURM_JOB_ID:-} ]] || {
     echo 'Training must run in a Slurm allocation. Use bash della/submit_damped.sh ...' >&2
     exit 2
 }
-[[ $# -ge 14 ]] || { echo 'Expected MODEL PLAYERS ETA ROUNDS OUTPUT SEED BETA ACTOR COORDINATES VALIDATION_GAMES REFRESH_GAMES LABEL_WEIGHT NEAR_ZERO NEAR_ZERO_EFFORT [--resume]' >&2; exit 2; }
+[[ $# -ge 15 ]] || { echo 'Expected MODEL PLAYERS ETA ROUNDS OUTPUT SEED BETA ACTOR COORDINATES VALIDATION_GAMES REFRESH_GAMES LABEL_WEIGHT NEAR_ZERO NEAR_ZERO_EFFORT ACTOR_INIT [--resume]' >&2; exit 2; }
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
 cd "$root"
 model=$1 players=$2 eta=$3 rounds=$4 output=$5 seed=$6 beta=$7 actor=$8 coordinates=$9 validation=${10} refresh=${11}
-auxweight=${12} nearzero=${13} nzeffort=${14}
-shift 14
+auxweight=${12} nearzero=${13} nzeffort=${14} actorinit=${15}
+shift 15
 args=(--model "$model" --players "$players" --outer-damping "$eta" --outer-iterations "$rounds"
       --output "$output" --seed "$seed" --sobolev-beta "$beta" --actor "$actor" --sobolev-coordinates "$coordinates"
       --score-validation-games "$validation" --score-refresh-games "$refresh" --actor-latent-weight "$auxweight"
-      --exp-near-zero "$nearzero" --exp-near-zero-effort "$nzeffort" --workers "$players" --threads 1
+      --exp-near-zero "$nearzero" --exp-near-zero-effort "$nzeffort" --actor-init "$actorinit"
+      --workers "$players" --threads 1
       --max-seconds 39600)
 if [[ ${1:-} == --resume ]]; then args+=(--resume); shift; fi
 [[ $# -eq 0 ]] || { echo "Unexpected arguments: $*" >&2; exit 2; }

@@ -49,9 +49,14 @@ Main points (all runs: seed 0, Princeton Della cluster):
 
    See [§5](#5-sobolev-critic).
 
+6. **Starting from a random policy.** From a randomly initialized exp actor (first-round error 130–340%), the runs
+   converge to the same equilibrium, with an exact active set, but need more rounds: at round 40 the error is
+   0.28% / 0.48% (ten-player CARA / linear; constant start 0.15% / 0.13%) and 4.21% against the FD Nash (constant
+   start 3.39%), still decreasing for linear and CRRA. See [§6](#6-starting-from-a-random-policy).
+
 **Contents.** [§0 The game](#0-the-game) · [§1 Algorithm](#1-one-algorithm-for-every-terminal-utility) ·
 [§2 Ten players](#2-ten-player-results) · [§3 Damped FP](#3-damped-simultaneous-fictitious-play) ·
-[§4 Latent vs exp](#4-latent-vs-exp-actor) · [§5 Sobolev](#5-sobolev-critic) · [Scope](#scope-and-limitations) · [Code and how to run](#code-and-how-to-run) ·
+[§4 Latent vs exp](#4-latent-vs-exp-actor) · [§5 Sobolev](#5-sobolev-critic) · [§6 Random start](#6-starting-from-a-random-policy) · [Scope](#scope-and-limitations) · [Code and how to run](#code-and-how-to-run) ·
 [Glossary](#glossary) · [Results index](results/README.md)
 
 ---
@@ -592,11 +597,83 @@ with each other: mean effort of each player on the monitor states, averaged over
   similar size (P3, −6.3e-4). P2's mean effort is within 0.7% of value-only. With one seed we cannot tell noise
   across ten probes from a small real error.
 
+
+## 6. Starting from a random policy
+
+Every run above starts from a constant policy: effort 0.32 per player with ten players and 0.8 with four (CARA,
+linear), or a constant spending rate (CRRA), with the actor's last layer set to zero. With the exp actor the start
+can instead be a randomly initialized network (`--actor-init`):
+
+| Start | Actor output at the start (log effort or log spending rate) |
+|---|---|
+| constant (default) | log of the constant start; last layer zero |
+| perturbed | log of the constant start plus a random network output $N(t,x)$ (last layer at PyTorch's default initialization) |
+| random | $N(t,x)$ alone, with no offset |
+
+The random part is drawn from the seed. For seed 0 the per-player mean of $N$ lies between −1.5 and +1.6, so a
+perturbed start multiplies each player's constant start by about 0.2–5. The random start is far from equilibrium:
+in the ten-player games the players' mean initial efforts range from 0.32 to 3.50 (total about 11.8, against 3.2
+for the constant start and 3.3 for the CARA Nash), and the first-round error is 131–138%; for four-player CRRA it is
+341%.
+
+![Random start](figures/fig12_random_start.png)
+
+**Ten players** (exp actor with the fixed loss, η = 0.5, 40 rounds, seed 0):
+
+| | CARA, constant start | CARA, random start | linear, constant start | linear, random start |
+|---|---|---|---|---|
+| round 1 (monitor states) | 46.8% | 137.9% | 48.7% | 131.2% |
+| first round below 5% / 1% | 7 / 12 | 10 / 14 | 21 / 27 | 27 / 33 |
+| rounds 31–40, average (monitor states) | 0.188% | 0.355% | 0.135% | 0.702% |
+| final, held-out | **0.152%** | **0.283%** | **0.132%** | **0.483%** |
+| active set (held-out) | 100% | 100% | 100% | 100% |
+| significant final probes (active players) | P5, gain 1.3e-4 | P4, gain 5.9e-5 | none | none |
+| training | 3.4 h | 4.6 h | 5.1 h | 6.9 h |
+
+Per player (held-out relative RMSE, final profile):
+
+| Player | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+|---|---|---|---|---|---|---|---|
+| CARA, constant start | 0.15% | 0.08% | 0.06% | 0.21% | 0.16% | 1.04% | — |
+| CARA, random start | 0.19% | 0.18% | 0.18% | 0.28% | 0.95% | 1.26% | — |
+| linear, constant start | 0.17% | 0.11% | 0.08% | 0.05% | 0.16% | 0.14% | 0.35% |
+| linear, random start | 0.36% | 0.28% | 0.36% | 0.65% | 1.11% | 0.84% | 2.59% |
+
+**Four-player CRRA vs the FD Nash** (players 1–3; η = 0.5, 40 rounds, seed 0):
+
+| | latent, constant | exp, constant | exp, perturbed | exp, random |
+|---|---|---|---|---|
+| round 1 | 73.6% | 73.4% | 108.4% | 340.8% |
+| first round below 5% | 11 | 11 | 14 | 27 |
+| rounds 31–40: mean (min–max) | 3.89% (3.58–4.16) | 3.69% (3.39–3.86) | 3.72% (3.49–3.90) | 4.36% (4.21–4.56) |
+| final | 3.61% | **3.39%** | 3.49% | 4.21% |
+| low wealth / t = 0 | 6.80 / 5.00% | 6.66 / 4.66% | 7.22 / 4.65% | 7.66 / 5.71% |
+| P4 absolute RMS, largest over rounds 31–40 | 0.0017 | 0.0017 | 0.0017 | 0.0020 |
+| significant final probes | P3 | none | none | none |
+| training | 1.1 h | 1.7 h | 2.5 h | 2.5 h |
+
+- **The same equilibrium.** From every start the runs converge to the same equilibrium: no divergence or
+  oscillation, an exact active set, and no meaningful deviation found by the final probes.
+- **More rounds.** The random start reaches 5% 3 (CARA), 6 (linear) and 16 (four-player CRRA) rounds later than the
+  constant start, and at round 40 its error is still higher.
+- **Linear: the outer iteration itself is slow.** The network run tracks the exact-best-response iteration started
+  from the same mean efforts (dashed). That iteration is still at 0.11% at round 40 and stays below 0.1% from
+  round 41, so the delay comes from damped FP, not from learning; a few more rounds should close the gap (not yet
+  run).
+- **CARA: learning error.** The exact iteration from the random start is below 0.1% by round 19, so the remaining
+  gap (0.28% vs 0.15%, mostly player 5) is learning error. It is comparable with the constant start's own
+  round-to-round variation (0.12–0.39% over rounds 22–40); one seed cannot separate the two.
+- **Four-player CRRA.** The random start is still improving at round 40 (4.65% at round 30). A perturbed start,
+  random in shape but at a sensible scale, is as accurate as the constant start and about 3 rounds slower.
+- **Gains vanish early.** Both four-player runs with random parts have no significant gain after round 9, when the
+  random start was still 11.4% from the FD Nash: gains are second order and are not a convergence test.
+
 ---
 
 ## Scope and limitations
 
-- **One seed.** Every run uses seed 0. Ranges over rounds 31–40 are variation within one run, not across seeds.
+- **One seed.** Every run uses seed 0 (for the random starts of §6, also one random draw). Ranges over rounds 31–40
+  are variation within one run, not across seeds.
 - **Monitor states (CARA, linear).** They are simulated under the analytic Nash law and used by the inner stopping
   rule. The analytic solution is never a target, a label or a loss term, but it decides where policy changes are
   measured. Monitor states from the initial profile (as for CRRA) would remove this dependence; that run has not
@@ -630,7 +707,7 @@ finite_player_mining/   the package
   fd_general.py           finite-difference HJB solver (4-player CRRA reference)
 scripts/                FD comparison (fp_fd_compare.py), run summaries (summarize_runs.py)
 della/                  Slurm submission scripts for Princeton Della
-tests/                  132 unit and integration tests
+tests/                  143 unit and integration tests
 results/                summaries of every run in this README and the FD comparison reports
 figures/                the figures above
 ```
@@ -639,7 +716,7 @@ Python 3.11+ with `torch==2.12.0` and `numpy==1.26.3` (`requirements.txt`). Run 
 root.
 
 ```bash
-python -m unittest discover -s tests          # 132 tests, about 5 minutes; 2 skip
+python -m unittest discover -s tests          # 143 tests, about 6 minutes; 2 skip
 # a tiny execution check (not an accuracy run)
 python -m finite_player_mining.fictitious_play --model crra --players 4 --mode smoke --workers 2 --threads 1 --output /tmp/fp_smoke
 # a full 10-player CARA run (one worker process per player)
@@ -649,7 +726,8 @@ python -m finite_player_mining.fictitious_play --model cara --players 10 --outer
 
 Options:
 - `--model cara|linear|crra` and `--players 4|10`;
-- `--actor exp`, with the fix `--actor-latent-weight 0.03 --exp-near-zero one_sided`;
+- `--actor exp`, with the fix `--actor-latent-weight 0.03 --exp-near-zero one_sided`, and its start
+  `--actor-init constant|perturbed|random` (§6);
 - `--sobolev-beta 0.025 --sobolev-coordinates log --score-validation-games 2048 --score-refresh-games 8192`.
 
 Each run writes `report.json`, `fp_summary.md` (a readable summary, as in `results/runs/`) and `checkpoint.pt`. An
@@ -660,7 +738,8 @@ player, 12 h limit with a clean pause and `--resume`). For the FD comparison:
 `bash della/submit_fp_fd_compare.sh /absolute/OUTPUT RUN [RUN ...]`.
 
 **Provenance.** The code is package `FiniteAgentGames-Clean-DampedFP-PlayerCoords-20261129b` (source hash
-`8245105d…4036`) plus two small fixes made here: the linear branch of `MiningGame.constant_values` /
+`8245105d…4036`) plus the `--actor-init` option of package 30a (`FiniteAgentGames-Clean-DampedFP-RandomInit-20261130a`,
+checkpoint version 10) and two small fixes made here: the linear branch of `MiningGame.constant_values` /
 `constant_value_gradients` (reference helpers, not used by training; 5 new tests), and a Python 3.11-compatible
 f-string in `scripts/summarize_runs.py`. The runs in this README were made with earlier packages:
 - 25a / 26a: value-only latent;
@@ -669,7 +748,8 @@ f-string in `scripts/summarize_runs.py`. The runs in this README were made with 
 - 28a: Sobolev fix;
 - 29a: exp loss fix;
 - 29b: per-player Sobolev coordinates;
-- 23b, 24a, 24b: the averaged, alternating and undamped outer schemes (§3).
+- 23b, 24a, 24b: the averaged, alternating and undamped outer schemes (§3);
+- 30a: the perturbed and random starts (§6).
 
 Each package added options only. At every step, the new package with the old options was checked bitwise against
 the old package on smoke runs (checkpoints and reports identical). Each run's `fp_summary.md` states its options.
