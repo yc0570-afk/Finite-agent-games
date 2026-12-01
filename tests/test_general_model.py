@@ -130,7 +130,7 @@ class GeneralModelTest(unittest.TestCase):
         self.assertTrue(bool(masks['br_rate_bound_region_mask'].all()))
 
     def test_bound_applied_before_latent_label(self):
-        # Reviewer's example: bound U = 50, current action 100, BR in the bound region,
+        # Example: bound U = 50, current action 100, BR in the bound region,
         # alpha = 0.5 gives q = 75; the physical target AND the latent label must be 50.
         cube = lambda q: q.sign() * q.abs().pow(1. / 3.)
         (_, _, _, _, old, _), (_, target, latent, masks) = eps_rows(
