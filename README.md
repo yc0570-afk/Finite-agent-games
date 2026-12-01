@@ -97,6 +97,13 @@ policy changes, are simulated under the analytic Nash law (see *Monitoring and e
 Every setting (network sizes, batch sizes, step rules, stopping rules, acceptance test) is the same for the three
 utilities (`FPConfig`: *"Every setting is the same for all three models"*).
 
+**The whole run at a glance.** Setup once; then 40 rounds in which every player searches against frozen rivals,
+passes an acceptance test and moves by the damped update; the final checks come after round 40. Boxes marked
+*Sobolev only* run only with `--sobolev-beta` > 0 (§5), the actor box lists both output forms (§4), and the dashed
+box is a diagnostic that no update uses. The steps are spelled out below.
+
+![Algorithm flowchart](figures/fig13_algorithm_flowchart.png)
+
 **Best response of player i against frozen rivals** (inner loop, `crra_experiment.unilateral_update`):
 
 1. **Critic.** $V_i(t,x) = g_i(x_i) + (T-t)\,N_i(t,x)$, so the terminal condition holds exactly. $N_i$ is a width-64
@@ -260,11 +267,14 @@ exact average of best responses for 20 rounds and a distilled average after that
   $\eta<4/(m+1)$: 0.571 (CARA, $m=6$), 0.500 (linear, $m=7$).
 - **Fastest local rate** is at $\eta^{\ast}=2/(2-\mu_{\max}-\mu_{\min})$: 0.574 (CARA), 0.503 (linear). At η = 0.5 the
   local rate is 0.735 (CARA) and 0.741 (linear).
-- **Best-response errors.** Near the Nash point the damped map is a contraction with factor $q=\rho_\eta$ in the
-  weighted norm $\|x\|_W^2=\sum_i x_i^2/|d_i|$ (all active shares are below 1/2 here, so $d_i<0$ and $J$ is
-  self-adjoint in this norm). With best-response errors
-  $\le\xi_k$ and pruning errors $\le\delta_k$ in that norm, and iterates that stay in the neighborhood,
-  $\limsup_k e_k \le (\eta\,\sup_k\xi_k+\sup_k\delta_k)/(1-q)$. Damping also smooths best-response noise; for
+- **Best-response errors.** The damped map's linearization contracts at the rate $\rho_\eta$ in the weighted norm
+  $\|x\|_W^2=\sum_i x_i^2/|d_i|$ (all active shares are below 1/2 here, so $d_i<0$ and $J$ is self-adjoint in this
+  norm). So for every $q>\rho_\eta$ the damped map itself is a contraction with factor $q$ on a small enough
+  neighborhood of the Nash point. With best-response errors $\le\xi_k$ and pruning errors $\le\delta_k$ in that
+  norm, and iterates that stay in the neighborhood,
+  $\limsup_k e_k \le (\eta\,\sup_k\xi_k+\sup_k\delta_k)/(1-q)$. For $\eta\le\eta^{\ast}$ the amplification of
+  best-response errors is $\eta/(1-\rho_\eta)=1/(1-\mu_{\max})\approx1.9$ (CARA and linear), the same for every
+  such η. Damping also smooths best-response noise; for
   independent noise around a fixed target the variance factor would be $\eta/(2-\eta)$, but inside the
   feedback loop it depends on $J$.
 - **Scope.** All of this is a local calculation for the constant CARA and linear equilibria, with a fixed active set
