@@ -738,7 +738,8 @@ def ideal_simultaneous_reference(game, initial_efforts, rounds, entry, damping):
 
 @torch.no_grad()
 def monitor_states(game, config, rounds):
-    """Fixed evaluation states: the analytic Nash law (CARA, linear) or the initial profile (CRRA)."""
+    """Fixed monitor states, used by the inner stopping rule and the round summaries: simulated under the analytic
+    Nash law (CARA, linear) or the initial profile (CRRA)."""
     nash = analytic_nash(game)
     law = ConstantPolicy(nash) if nash is not None else _profile(
         initial_actors(game, rounds, _init_seed(config.seed, 7)))
@@ -1742,8 +1743,10 @@ def _report_base(game, config, mode, source, output):
                          f'{config.acceptance_reset_after} consecutive rejections'),
         critic_loss=critic_loss_description(config),
         players=game.n,
-        benchmark={'cara': 'analytic constant Nash (evaluation only)',
-                   'linear': 'analytic Tullock Nash (evaluation only)',
+        benchmark={'cara': 'analytic constant Nash (never a training target; its state law gives the monitor '
+                           'states)',
+                   'linear': 'analytic Tullock Nash (never a training target; its state law gives the monitor '
+                             'states)',
                    'crra': ('finite-difference Nash, compared afterwards with scripts.fp_fd_compare'
                             if game.n == 4 else 'none: no finite-difference reference exists for ten '
                             'players; exploitability estimates and final probes only')}[config.model],

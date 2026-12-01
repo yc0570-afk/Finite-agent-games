@@ -41,7 +41,7 @@ class GameConfig:
         """Heterogeneous participation benchmark; no activity mask is supplied.
 
         Keep the three-player costs and add a more expensive fourth miner.
-        The analytic equilibrium is used by evaluation only. All four actors
+        The analytic equilibrium is never a training target. All four actors
         start positive and retain every training turn, including after exit.
         """
         return cls(costs=(0.2, 0.3, 0.25, 0.65),
@@ -377,6 +377,8 @@ class MiningGame:
         costs = self._costs_like(x)
         gammas = self._gammas_like(x)
         lambdas = self.intensities(actions)
+        if self.config.terminal_cost_kind == "linear":
+            return -x + tau * (costs * actions - self.config.reward * lambdas)
         jump_term = torch.exp(-gammas * self.config.reward) - 1.0
         exponent = tau * (gammas * costs * actions + lambdas * jump_term)
         low = torch.exp(-gammas * x) / gammas * torch.exp(exponent)
@@ -408,6 +410,9 @@ class MiningGame:
         costs = self._costs_like(x)
         gammas = self._gammas_like(x)
         lambdas = self.intensities(actions)
+        if self.config.terminal_cost_kind == "linear":
+            # Match the broadcast shape of constant_values (time, states and actions).
+            return -torch.ones_like(x + tau * actions)
         jump_term = torch.exp(-gammas * self.config.reward) - 1.0
         exponent = tau * (gammas * costs * actions + lambdas * jump_term)
         low = -torch.exp(-gammas * x) * torch.exp(exponent)

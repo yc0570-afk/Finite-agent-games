@@ -65,8 +65,10 @@ def table(rows):
              'Rejections (fresh critics) | Mean sum of gains, last 5 | Significant probes | Largest probe gain |',
              '|---|---|---:|---:|---|---:|---:|---|---:|---:|---:|---:|---:|---:|---|---:|---|---:|']
     for r in rows:
+        sobolev_suffix = (f" ({r['sobolev_variant']})"
+                          if r['beta'] and r.get('sobolev_variant') else '')
         lines.append(
-            f"| {r['run']} | {r['model']} | {r['players']} | {r['eta']:g} | {r['actor']} | {r['beta']:g}{f" ({r['sobolev_variant']})" if r['beta'] and r.get('sobolev_variant') else ''} | {r['rounds']}/{r['of']} | {r['status']} | "
+            f"| {r['run']} | {r['model']} | {r['players']} | {r['eta']:g} | {r['actor']} | {r['beta']:g}{sobolev_suffix} | {r['rounds']}/{r['of']} | {r['status']} | "
             f"{r['train_h']:.2f} | {r['final_h']:.2f} | {_pct(r.get('final'))} | {_pct(r.get('previous'))} | "
             f"{_pct(r.get('last_br'))} | {_pct(r.get('active_set')) if 'active_set' in r else 'n/a'} | "
             f"{r['rejections']} ({r['fresh_critics']}) | "

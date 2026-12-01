@@ -45,6 +45,23 @@ and probes. The full `report.json` and `checkpoint.pt` files stay on Della
 | [`fpdamp4_crra_eta05_seed0_v1`](runs/fpdamp4_crra_eta05_seed0_v1/fp_summary.md) | crra, 4 players, eta = 0.5 | 40 | FD, players 1–3: 3.61% | 1.1 h |
 
 
+## Earlier outer schemes (README §3)
+
+Ten players, latent actor, value-only critic, seed 0; made with earlier packages (23b averaged, 24b undamped
+simultaneous, 24a alternating). Key numbers are held-out errors vs the analytic Nash (64 steps).
+
+| Run | Outer scheme | Rounds | Key number | Training |
+|---|---|---:|---|---:|
+| [`fp10_cara_latent_seed0_v1`](runs/fp10_cara_latent_seed0_v1/fp_summary.md) | averaged, η_k = 1/k (exact average 20 rounds, then distilled) | 100 | exact average 1.45%, last best responses 0.69% | 6.3 h |
+| [`fp10_linear_latent_seed0_v1`](runs/fp10_linear_latent_seed0_v1/fp_summary.md) | averaged, η_k = 1/k (exact average 20 rounds, then distilled) | 100 | exact average 3.59%, last best responses 1.48% | 6.8 h |
+| [`fpsim10_cara_latent_seed0_v1`](runs/fpsim10_cara_latent_seed0_v1/fp_summary.md) | undamped simultaneous (η = 1) | 20 | 88.4% (cycles) | 0.8 h |
+| [`fpsim10_linear_latent_seed0_v1`](runs/fpsim10_linear_latent_seed0_v1/fp_summary.md) | undamped simultaneous (η = 1) | 20 | 71.7% (cycles) | 0.9 h |
+| [`fpalt10_cara_latent_seed0_v2`](runs/fpalt10_cara_latent_seed0_v2/fp_summary.md) | alternating (one player at a time, 1 process) | 20 | 0.32% | 5.0 h |
+| [`fpalt10_linear_latent_seed0_v2`](runs/fpalt10_linear_latent_seed0_v2/fp_summary.md) | alternating (one player at a time, 1 process) | 20 | 0.38% | 4.8 h |
+
+The archived summaries call the analytic benchmark "evaluation only": it is never a training target, but its state
+law gives the monitor states (README, *Scope and limitations*).
+
 ## FD comparisons (four-player CRRA)
 
 - [`fp_fd_compare_crra_exp_v1`](fd_compare/fp_fd_compare_crra_exp_v1/report.md): latent value-only, original Sobolev, exp.
@@ -52,5 +69,7 @@ and probes. The full `report.json` and `checkpoint.pt` files stay on Della
 - [`fp_fd_compare_crra_sobmix_v1`](fd_compare/fp_fd_compare_crra_sobmix_v1/report.md): value-only and the Sobolev variants: physical coordinates, log coordinates at β = 0.025, 0.1, 0.2, and the two per-player choices.
 - [`fp_fd_compare_crra_sobbeta_v1`](fd_compare/fp_fd_compare_crra_sobbeta_v1/report.md): value-only and the fixed Sobolev critic at β = 0.025, 0.05, 0.1.
 - [`fp_fd_compare_crra_sobfix_v1`](fd_compare/fp_fd_compare_crra_sobfix_v1/report.md): value-only, original Sobolev, and the three fixed variants (log + validated score, log only, validated score only).
+- [`fp_fd_compare_crra_damped_v1`](fd_compare/fp_fd_compare_crra_damped_v1/report.md): outer schemes: damped (η = 0.5), undamped simultaneous, averaged.
+- [`fp_fd_compare_crra_sim_alt_v1`](fd_compare/fp_fd_compare_crra_sim_alt_v1/report.md): outer schemes: undamped simultaneous and alternating (default and other network bodies), averaged.
 
 Relative error = RMS(a − a_FD) / RMS(a_FD) per player on 64,000 query states from the FD equilibrium path; "players 1–3" pools players 1–3. Player 4 barely mines in the FD Nash (effort RMS 0.0021), so its absolute RMS is reported instead.
