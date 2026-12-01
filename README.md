@@ -4,8 +4,7 @@ This repository computes approximate Nash equilibria of an N-player continuous-t
 contest) with **one algorithm for every terminal utility**: CARA, risk-neutral (linear) and general CRRA. Each
 player's best response is approximated by an actor–critic search on simulated games (critic, local-Hamiltonian
 target, actor fit). The players are coupled by **damped simultaneous fictitious play**. The results below are
-numerical experiments; convergence of the full implemented feedback-policy algorithm is still open (see
-[Scope and limitations](#scope-and-limitations)).
+numerical experiments; convergence of the full implemented feedback-policy algorithm is still open.
 
 Main points (all runs: seed 0, Princeton Della cluster):
 
@@ -56,8 +55,8 @@ Main points (all runs: seed 0, Princeton Della cluster):
 
 **Contents.** [§0 The game](#0-the-game) · [§1 Algorithm](#1-one-algorithm-for-every-terminal-utility) ·
 [§2 Ten players](#2-ten-player-results) · [§3 Damped FP](#3-damped-simultaneous-fictitious-play) ·
-[§4 Latent vs exp](#4-latent-vs-exp-actor) · [§5 Sobolev](#5-sobolev-critic) · [§6 Random start](#6-starting-from-a-random-policy) · [Scope](#scope-and-limitations) · [Code and how to run](#code-and-how-to-run) ·
-[Glossary](#glossary) · [Results index](results/README.md)
+[§4 Latent vs exp](#4-latent-vs-exp-actor) · [§5 Sobolev](#5-sobolev-critic) · [§6 Random start](#6-starting-from-a-random-policy) ·
+[Results index](results/README.md)
 
 ---
 
@@ -155,7 +154,7 @@ Monitoring and evaluation:
 - **Final probes** (all models): a fresh best-response search against the final profile; a significant cost
   reduction would reveal exploitability, but finding none is evidence rather than proof.
 
-Code: `finite_player_mining/` (driver `fictitious_play.py`). See [Code and how to run](#code-and-how-to-run).
+Code: `finite_player_mining/` (driver `fictitious_play.py`).
 
 ## 2. Ten-player results
 
@@ -677,104 +676,3 @@ Per player (held-out relative RMSE, final profile):
   random in shape but at a sensible scale, is as accurate as the constant start and about 3 rounds slower.
 - **Gains vanish early.** Both four-player runs with random parts have no significant gain after round 9, when the
   random start was still 11.4% from the FD Nash: gains are second order and are not a convergence test.
-
----
-
-## Scope and limitations
-
-- **One seed.** Every run uses seed 0 (for the random starts of §6, also one random draw). Ranges over rounds 31–40
-  are variation within one run, not across seeds.
-- **Monitor states (CARA, linear).** They are simulated under the analytic Nash law and used by the inner stopping
-  rule. The analytic solution is never a target, a label or a loss term, but it decides where policy changes are
-  measured. Monitor states from the initial profile (as for CRRA) would remove this dependence; that run has not
-  been made yet. The archived run summaries describe the benchmark as "evaluation only"; read this as "never a
-  training target".
-- **Damping theory is local.** It linearizes the constant-strategy best-response map at the Nash point, with a
-  fixed active set. It does not cover the feedback-policy algorithm or the basin of attraction (linear, η = 0.55).
-- **Approximate best responses.** Each search stops by a stationarity rule or a budget; the acceptance test is a
-  safeguard against bad searches, not an optimality certificate.
-- **Policy class.** The latent actor's output has no upper bound when executed (for CRRA only the regression
-  targets are capped, at a spending rate of 50). The exp actor's output is capped at 50. A convergence theory needs an
-  admissible class with bounds or growth limits; with Gaussian initial wealth (CARA), for example, an unbounded
-  polynomial tail of the effort can make the expected cost infinite even when sample averages look fine.
-- **Gains and probes.** Both come from finite searches. No significant gain is evidence, not a certificate or an
-  upper bound on exploitability.
-- **Sobolev critic.** Log coordinates change the gradient norm, and the score is frozen within each search (§5).
-- **Simulation.** Between events and grid times the action (or spending rate) is frozen: a time-discretization
-  error. CRRA wealth stays positive under the exponential update.
-- **References.** The FD Nash is a numerical solution (p41 vs p61: 0.99%).
-
-## Code and how to run
-
-```
-finite_player_mining/   the package
-  fictitious_play.py      damped simultaneous FP driver (rounds, mixtures, acceptance test, reports, resume)
-  crra_experiment.py      one best-response search step (critic fit -> targets -> actor fit)
-  training.py             critic and actor fits, local Hamiltonian and best-response targets
-  networks.py             critic V = g + (T - t) N, latent and exp actors, spending-rate actors
-  model.py, simulator.py  the game: costs, initial laws, event-driven simulation (Poisson events, frozen drift)
-  sobolev.py              Sobolev critic objective (physical and log coordinates), score networks
-  fd_general.py           finite-difference HJB solver (4-player CRRA reference)
-scripts/                FD comparison (fp_fd_compare.py), run summaries (summarize_runs.py)
-della/                  Slurm submission scripts for Princeton Della
-tests/                  143 unit and integration tests
-results/                summaries of every run in this README and the FD comparison reports
-figures/                the figures above
-```
-
-Python 3.11+ with `torch==2.12.0` and `numpy==1.26.3` (`requirements.txt`). Run everything from the repository
-root.
-
-```bash
-python -m unittest discover -s tests          # 143 tests, about 6 minutes; 2 skip
-# a tiny execution check (not an accuracy run)
-python -m finite_player_mining.fictitious_play --model crra --players 4 --mode smoke --workers 2 --threads 1 --output /tmp/fp_smoke
-# a full 10-player CARA run (one worker process per player)
-python -m finite_player_mining.fictitious_play --model cara --players 10 --outer-damping 0.5 --outer-iterations 40 \
-    --workers 10 --threads 1 --seed 0 --output /absolute/new/folder
-```
-
-Options:
-- `--model cara|linear|crra` and `--players 4|10`;
-- `--actor exp`, with the fix `--actor-latent-weight 0.03 --exp-near-zero one_sided`, and its start
-  `--actor-init constant|perturbed|random` (§6);
-- `--sobolev-beta 0.025 --sobolev-coordinates log --score-validation-games 2048 --score-refresh-games 8192`.
-
-Each run writes `report.json`, `fp_summary.md` (a readable summary, as in `results/runs/`) and `checkpoint.pt`. An
-interrupted run continues with `--resume`.
-
-On Della: `bash della/submit_damped.sh MODEL PLAYERS ETA ROUNDS /absolute/OUTPUT [SEED] [options]` (one CPU per
-player, 12 h limit with a clean pause and `--resume`). For the FD comparison:
-`bash della/submit_fp_fd_compare.sh /absolute/OUTPUT RUN [RUN ...]`.
-
-**Provenance.** The code is package `FiniteAgentGames-Clean-DampedFP-PlayerCoords-20261129b` (source hash
-`8245105d…4036`) plus the `--actor-init` option of package 30a (`FiniteAgentGames-Clean-DampedFP-RandomInit-20261130a`,
-checkpoint version 10) and two small fixes made here: the linear branch of `MiningGame.constant_values` /
-`constant_value_gradients` (reference helpers, not used by training; 5 new tests), and a Python 3.11-compatible
-f-string in `scripts/summarize_runs.py`. The runs in this README were made with earlier packages:
-- 25a / 26a: value-only latent;
-- 26b: Sobolev;
-- 26d: exp;
-- 28a: Sobolev fix;
-- 29a: exp loss fix;
-- 29b: per-player Sobolev coordinates;
-- 23b, 24a, 24b: the averaged, alternating and undamped outer schemes (§3);
-- 30a: the perturbed and random starts (§6).
-
-Each package added options only. At every step, the new package with the old options was checked bitwise against
-the old package on smoke runs (checkpoints and reports identical). Each run's `fp_summary.md` states its options.
-
-## Glossary
-
-- **Monitor states.** A fixed set of states used by the inner stopping rule and to track policies across rounds;
-  simulated under the analytic Nash profile (CARA, linear) or the initial profile (CRRA).
-- **Held-out error.** Relative RMSE of efforts against the analytic Nash on 24,000 independent games simulated
-  under the Nash profile (64 time steps), pooled over players.
-- **Gain** of player $i$ in round $k$: $J_i(\text{mixture})-J_i(\text{new best response})$ against the previous
-  profile, on paired games. Summed over players, it is the improvement the searches found: an estimate of (and,
-  as searches are finite, typically below) the exploitability of that profile.
-- **Best-response residual.** RMS of (new best response − mixture) relative to the mixture: the step an undamped
-  scheme would take.
-- **Probe.** After the last round, a fresh best-response search per player against the final profile, with a 95%
-  interval for the paired cost change. A significant cost reduction would mean the profile is not an equilibrium;
-  none is evidence, not proof.

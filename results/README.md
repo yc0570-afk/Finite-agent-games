@@ -60,7 +60,7 @@ simultaneous, 24a alternating). Key numbers are held-out errors vs the analytic 
 | [`fpalt10_linear_latent_seed0_v2`](runs/fpalt10_linear_latent_seed0_v2/fp_summary.md) | alternating (one player at a time, 1 process) | 20 | 0.38% | 4.8 h |
 
 The archived summaries call the analytic benchmark "evaluation only": it is never a training target, but its state
-law gives the monitor states (README, *Scope and limitations*).
+law gives the monitor states.
 
 ## Random and perturbed starts (README §6)
 
