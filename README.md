@@ -1,57 +1,41 @@
 # Finite-player mining games: damped fictitious play with neural best responses
 
-This repository computes approximate Nash equilibria of an N-player continuous-time mining game (a dynamic Tullock
-contest) with **one algorithm for every terminal utility**: CARA, risk-neutral (linear) and general CRRA. Each
-player's best response is approximated by an actor–critic search on simulated games (critic, local-Hamiltonian
-target, actor fit). The players are coupled by **damped simultaneous fictitious play**. The results below are
-numerical experiments; convergence of the full implemented feedback-policy algorithm is still open.
+Approximate Nash equilibria of an N-player continuous-time mining game (a dynamic Tullock contest), computed with
+**one algorithm for CARA, risk-neutral (linear) and CRRA terminal utilities**. Each player's best response is
+learned by an actor–critic search on simulated games; the players are coupled by **damped simultaneous fictitious
+play**. All results are numerical (seed 0, Princeton Della cluster); convergence of the full feedback-policy
+algorithm is not proved.
 
-Main points (all runs: seed 0, Princeton Della cluster):
+**Main points**
 
-1. **One algorithm, every utility.** The same code and the same settings solve the CARA, linear and CRRA games. What
-   changes: the terminal cost, the initial wealth law, and a positivity-preserving spending-rate parametrization
-   for CRRA. See [§1](#1-one-algorithm-for-every-terminal-utility).
-2. **Ten players.** Against the analytic Nash, the 10-player CARA and linear equilibria are recovered to **0.12%**
-   and **0.10%** relative RMSE, and the active set (who mines, who does not) is recovered exactly. For 10-player
-   CRRA there is no reference; there, no fresh best-response search finds a significant improvement on the final
-   profile, and six variants agree (players 1–5 within 2.1%). This is evidence of an approximate equilibrium, not a
-   certificate. See [§2](#2-ten-player-results).
-3. **Damped simultaneous FP.** All players best-respond to the same frozen profile and then move together,
-   $\pi_i \leftarrow (1-\eta)\pi_i + \eta\,\mathrm{BR}_i$, with $\eta = 0.5$. With ten players the other outer
-   schemes fall short: the undamped iteration cycles (88% / 72% error), averaging with $\eta_k=1/k$ is slow
-   (1.45% / 3.59% after 100 rounds), and alternating updates converge but cannot run the players in parallel.
-   A linearization at the Nash point gives a **local** damping threshold, and the network runs follow it; local
-   stability is not global, though: linear at η = 0.55 is locally stable and still falls into a 2-cycle from the
-   start. See [§3](#3-damped-simultaneous-fictitious-play).
-4. **Latent vs exp actor.** With the original actor loss, `latent` ($q=\max(f,0)^3$, exact zeros) was as accurate
-   as or more accurate than `exp` ($q=e^f>0$) everywhere, and faster. We traced exp's gap to the actor loss, not
-   to the parametrization, and fixed it.
-   - **With the fixed loss:** exp matches latent on 4-player CRRA against the FD Nash (3.39% vs 3.61%; original
-     exp 4.41%) and on ten-player linear (late-round average 0.135% vs 0.132%; original exp 0.238%).
-   - **Ten-player CARA:** the gap only narrows (0.152% vs 0.123%; original exp 0.169%).
-   - **What the fix cannot change:** exp is still slower on CRRA (+38–52%), and it has no exact zeros (inactive
-     players ended near $4\times10^{-8}$, a training outcome rather than a value set by the loss).
-   - **What the fix is:** standard ingredients (rebalancing an auxiliary loss term; a one-sided quadratic penalty
-     for near-zero targets) with hand-chosen values, validated on our runs.
-
-   See [§4](#4-latent-vs-exp-actor).
-5. **Sobolev critic.** The original Sobolev critic hurt CRRA badly (4-player error vs FD 3.61% → 5.72%). We found
-   two causes, heavy-tailed noise in physical wealth coordinates and cumulative overfitting of the score network,
-   and fixed both. The fixed critic no longer hurts anywhere, and on CRRA it now helps.
-   - **Two ways to make it help on 4-player CRRA:** a larger weight in log coordinates (β = 0.1–0.2), or
-     per-player coordinates (physical for the light-tailed players, log for the heavy-tailed ones).
-   - **How much:** both bring the error against the FD Nash, averaged over rounds 31–40, from 3.89% (value-only)
-     to about 3.1%, and the ranges do not overlap.
-   - **CARA and linear:** already at their ~0.1–0.2% noise floor; a larger weight does not help there.
-   - **Ten-player CRRA:** β = 0.1 in log coordinates reaches the same profile as value-only and β = 0.025 (the
-     five largest miners within 1%); there is no reference to rank them.
-
-   See [§5](#5-sobolev-critic).
-
-6. **Starting from a random policy.** From a randomly initialized exp actor (first-round error 130–340%), the runs
-   converge to the same equilibrium, with an exact active set, but need more rounds: at round 40 the error is
-   0.28% / 0.48% (ten-player CARA / linear; constant start 0.15% / 0.13%) and 4.21% against the FD Nash (constant
-   start 3.39%), still decreasing for linear and CRRA. See [§6](#6-starting-from-a-random-policy).
+1. **One algorithm, every utility.** Same code and settings for CARA, linear and CRRA. Only the terminal cost, the
+   initial wealth law and, for CRRA, a positivity-preserving spending-rate parametrization change.
+   [§1](#1-one-algorithm-for-every-terminal-utility)
+2. **Ten players.** CARA and linear: **0.12%** and **0.10%** relative RMSE against the analytic Nash, with the exact
+   active set (who mines and who does not). CRRA has no reference: fresh best-response probes find no significant
+   improvement on the final profile, and six variants agree on players 1–5 within 2.1% (evidence, not a
+   certificate). [§2](#2-ten-player-results)
+3. **Damped simultaneous FP, η = 0.5.** All players best-respond to the same frozen profile, then move together:
+   $\pi_i \leftarrow (1-\eta)\pi_i + \eta\,\mathrm{BR}_i$. On ten players the alternatives fall short: the
+   undamped iteration cycles (88% / 72% error), averaging with $\eta_k=1/k$ is slow (1.45% / 3.59% after 100
+   rounds), and alternating updates converge but run one player at a time. A linearization at the Nash point gives
+   the local damping threshold, and the network runs follow it; local stability is not global (linear, η = 0.55:
+   locally stable, yet a 2-cycle from the actual start). [§3](#3-damped-simultaneous-fictitious-play)
+4. **Latent vs exp actor** ($q=\max(f,0)^3$ with exact zeros, vs $q=e^f$). exp's original gap to latent came from the
+   actor loss, not the parametrization. With the fixed loss, exp matches latent on 4-player CRRA vs the FD Nash (3.39% vs 3.61%; before 4.41%) and on ten-player
+   linear (late-round average 0.135% vs 0.132%; before 0.238%); on ten-player CARA the gap narrows (0.152% vs
+   0.123%; before 0.169%). exp remains slower on CRRA (+38–52%) and has no exact zeros.
+   [§4](#4-latent-vs-exp-actor)
+5. **Sobolev critic.** Originally harmful on CRRA (4-player error vs FD 3.61% → 5.72%). Two causes, both fixed:
+   heavy tails in physical wealth coordinates (→ log-wealth coordinates) and cumulative overfitting of the score
+   network (→ validated score fits). After the fix, a larger weight in log coordinates (β = 0.1–0.2) or per-player
+   coordinates lowers the 4-player CRRA error (average over rounds 31–40) from 3.89% to 3.1–3.2%, with ranges that do
+   not overlap value-only's (one seed). CARA and linear are already at their 0.1–0.2% noise floor; ten-player CRRA
+   reaches the same profile as value-only. [§5](#5-sobolev-critic)
+6. **Random start.** From a randomly initialized exp actor (first-round error 130–340%), the runs reach the same
+   equilibrium with the exact active set, but more slowly: at round 40, 0.28% / 0.48% on ten-player CARA / linear
+   (constant start 0.15% / 0.13%) and 4.21% vs FD (constant start 3.39%), still decreasing for linear and CRRA.
+   [§6](#6-starting-from-a-random-policy)
 
 **Contents.** [§0 The game](#0-the-game) · [§1 Algorithm](#1-one-algorithm-for-every-terminal-utility) ·
 [§2 Ten players](#2-ten-player-results) · [§3 Damped FP](#3-damped-simultaneous-fictitious-play) ·
@@ -90,16 +74,15 @@ Training never uses the analytic solution as a label or a target. It needs:
 - the **terminal cost** $g_i$ and the model's drift and jump structure;
 - the **critic**, which returns values, gradients and jumps.
 
-One exception concerns CARA and linear: the fixed **monitor states**, on which the inner stopping rule measures
-policy changes, are simulated under the analytic Nash law (see *Monitoring and evaluation* below).
+Exception (CARA, linear): the fixed **monitor states**, on which the inner stopping rule measures policy changes,
+are simulated under the analytic Nash law (see *Monitoring and evaluation*).
 
-Every setting (network sizes, batch sizes, step rules, stopping rules, acceptance test) is the same for the three
-utilities (`FPConfig`: *"Every setting is the same for all three models"*).
+All settings (network sizes, batch sizes, step, stopping and acceptance rules) are shared by the three utilities
+(`FPConfig`).
 
-**The whole run at a glance.** Setup once; then 40 rounds in which every player searches against frozen rivals,
-passes an acceptance test and moves by the damped update; the final checks come after round 40. Boxes marked
-*Sobolev only* run only with `--sobolev-beta` > 0 (§5), the actor box lists both output forms (§4), and the dashed
-box is a diagnostic that no update uses. The steps are spelled out below.
+**Overview.** Setup; 40 rounds in which every player searches against frozen rivals, passes an acceptance test and
+moves by the damped update; final checks. Boxes marked *Sobolev only* run only with `--sobolev-beta` > 0 (§5); the
+actor box lists both output forms (§4); the dashed box is a diagnostic used by no update.
 
 ![Algorithm flowchart](figures/fig13_algorithm_flowchart.png)
 
@@ -169,7 +152,6 @@ Settings: η = 0.5, 40 rounds, latent actor, value-only critic, 10 CPUs (one pro
 - **Held-out error.** Relative RMSE of efforts, pooled over players, on 24,000 games simulated under the Nash
   profile.
 - **Probe gain.** Reduction of expected terminal cost found by a fresh best-response search; costs are of order 1.
-  The CARA P5 gain is statistically significant but tiny.
 - **Per player** (relative RMSE, final profile):
   - CARA P1–P6: 0.15, 0.04, 0.07, 0.04, 0.12, 0.88%;
   - linear P1–P7: 0.06, 0.07, 0.07, 0.02, 0.02, 0.36, 1.38%.
@@ -250,9 +232,8 @@ are not linear in actions.
   (2.9% for the averaged scheme's last best responses); there the error floor comes mostly from the learned best
   responses rather than from the outer iteration.
 
-The averaged, undamped and alternating runs come from earlier packages (23b, 24b, 24a; the averaged runs use the
-exact average of best responses for 20 rounds and a distilled average after that); their summaries are in
-[results/](results/README.md).
+The averaged, undamped and alternating runs come from earlier code versions (23b, 24b, 24a; the averaged runs keep
+the exact average for 20 rounds and a distilled average after that); summaries in [results/](results/README.md).
 
 **Why damping is needed (linearization at the Nash point).**
 - **The best-response Jacobian.** In the Tullock stage game, the best response of player $i$ depends on its
@@ -276,9 +257,8 @@ exact average of best responses for 20 rounds and a distilled average after that
   such η. Damping also smooths best-response noise; for
   independent noise around a fixed target the variance factor would be $\eta/(2-\eta)$, but inside the
   feedback loop it depends on $J$.
-- **Scope.** All of this is a local calculation for the constant CARA and linear equilibria, with a fixed active set
-  (inactive players strictly inactive). It does not linearize the full feedback-policy algorithm, and it says
-  nothing about the basin of attraction.
+- **Validity.** A local calculation for the constant CARA and linear equilibria with a fixed active set; it does
+  not cover the full feedback-policy algorithm or the basin of attraction.
 
 ![Damping theory](figures/fig7_damping_theory.png)
 
