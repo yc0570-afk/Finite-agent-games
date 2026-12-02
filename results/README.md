@@ -5,6 +5,22 @@ Each folder holds that run's `fp_summary.md`: settings, one row per round, accep
 and probes. The full `report.json` and `checkpoint.pt` files stay on Della
 (`/scratch/gpfs/SIRCAR/yc0570/FiniteAgentGame/<run>`).
 
+## The method (README §2) and its constant-start counterparts (README §3)
+
+Exp actor with the method's loss, Sobolev critic with validated score fits (CARA, linear: physical coordinates, β = 0.025;
+CRRA: log coordinates, β = 0.1), η = 0.5, 40 rounds, seed 0; package 30a.
+
+| Run | Start | Key number | Training |
+|---|---|---|---:|
+| [`fpd10_cara_eta05_expfix_sobval_random_seed0_v1`](runs/fpd10_cara_eta05_expfix_sobval_random_seed0_v1/fp_summary.md) | random (the method) | held-out vs Nash 0.266% | 6.0 h |
+| [`fpd10_linear_eta05_expfix_sobval_random_seed0_v1`](runs/fpd10_linear_eta05_expfix_sobval_random_seed0_v1/fp_summary.md) | random (the method) | held-out vs Nash 0.429% | 8.6 h |
+| [`fpd4_crra_eta05_expfix_sobfix_b01_random_seed0_v1`](runs/fpd4_crra_eta05_expfix_sobfix_b01_random_seed0_v1/fp_summary.md) | random (the method) | FD, players 1–3: 3.68% | 4.6 h |
+| [`fpd10_cara_eta05_expfix_sobval_seed0_v1`](runs/fpd10_cara_eta05_expfix_sobval_seed0_v1/fp_summary.md) | constant | held-out vs Nash 0.219% | 5.9 h |
+| [`fpd10_linear_eta05_expfix_sobval_seed0_v1`](runs/fpd10_linear_eta05_expfix_sobval_seed0_v1/fp_summary.md) | constant | held-out vs Nash 0.090% | 6.7 h |
+| [`fpd4_crra_eta05_expfix_sobfix_b01_seed0_v1`](runs/fpd4_crra_eta05_expfix_sobfix_b01_seed0_v1/fp_summary.md) | constant | FD, players 1–3: 2.88% | 4.2 h |
+
+## Other runs (README §3)
+
 | Run | Settings (from the summary title) | Rounds | Key number | Training |
 |---|---|---:|---|---:|
 | [`fpd10_cara_eta05_exp_seed0_v1`](runs/fpd10_cara_eta05_exp_seed0_v1/fp_summary.md) | cara, 10 players, eta = 0.5, exp actors | 40 | held-out vs Nash 0.169% | 3.4 h |
@@ -45,7 +61,7 @@ and probes. The full `report.json` and `checkpoint.pt` files stay on Della
 | [`fpdamp4_crra_eta05_seed0_v1`](runs/fpdamp4_crra_eta05_seed0_v1/fp_summary.md) | crra, 4 players, eta = 0.5 | 40 | FD, players 1–3: 3.61% | 1.1 h |
 
 
-## Earlier outer schemes (README §3)
+## Earlier outer schemes (README §3.2)
 
 Ten players, latent actor, value-only critic, seed 0; made with earlier packages (23b averaged, 24b undamped
 simultaneous, 24a alternating). Key numbers are held-out errors vs the analytic Nash (64 steps).
@@ -62,9 +78,9 @@ simultaneous, 24a alternating). Key numbers are held-out errors vs the analytic 
 The archived summaries call the analytic benchmark "evaluation only": it is never a training target, but its state
 law gives the monitor states.
 
-## Random and perturbed starts (README §6)
+## Random and perturbed starts (README §3.5)
 
-Exp actor with the fixed loss, η = 0.5, 40 rounds, seed 0; package 30a (`--actor-init`).
+Exp actor with the method's loss, value-only critic, η = 0.5, 40 rounds, seed 0; package 30a (`--actor-init`).
 
 | Run | Start | Key number | Training |
 |---|---|---|---:|
@@ -75,13 +91,14 @@ Exp actor with the fixed loss, η = 0.5, 40 rounds, seed 0; package 30a (`--acto
 
 ## FD comparisons (four-player CRRA)
 
+- [`fp_fd_compare_crra_expsob_v1`](fd_compare/fp_fd_compare_crra_expsob_v1/report.md): the method (exp actor, random start, Sobolev log β = 0.1) and runs that change one or two components: latent value-only, exp value-only (constant and random start), latent with Sobolev, exp with Sobolev from the constant start.
 - [`fp_fd_compare_crra_exp_v1`](fd_compare/fp_fd_compare_crra_exp_v1/report.md): latent value-only, original Sobolev, exp.
-- [`fp_fd_compare_crra_expfix_v1`](fd_compare/fp_fd_compare_crra_expfix_v1/report.md): latent value-only, exp with the original loss, exp with the fixed loss; adds a table by player, own wealth and FD participation.
+- [`fp_fd_compare_crra_expfix_v1`](fd_compare/fp_fd_compare_crra_expfix_v1/report.md): latent value-only, exp with the original loss, exp with the method's loss; adds a table by player, own wealth and FD participation.
 - [`fp_fd_compare_crra_sobmix_v1`](fd_compare/fp_fd_compare_crra_sobmix_v1/report.md): value-only and the Sobolev variants: physical coordinates, log coordinates at β = 0.025, 0.1, 0.2, and the two per-player choices.
 - [`fp_fd_compare_crra_sobbeta_v1`](fd_compare/fp_fd_compare_crra_sobbeta_v1/report.md): value-only and the fixed Sobolev critic at β = 0.025, 0.05, 0.1.
 - [`fp_fd_compare_crra_sobfix_v1`](fd_compare/fp_fd_compare_crra_sobfix_v1/report.md): value-only, original Sobolev, and the three fixed variants (log + validated score, log only, validated score only).
 - [`fp_fd_compare_crra_damped_v1`](fd_compare/fp_fd_compare_crra_damped_v1/report.md): outer schemes: damped (η = 0.5), undamped simultaneous, averaged.
-- [`fp_fd_compare_crra_actorinit_v1`](fd_compare/fp_fd_compare_crra_actorinit_v1/report.md): latent, and exp with the fixed loss from the constant, perturbed and random starts.
+- [`fp_fd_compare_crra_actorinit_v1`](fd_compare/fp_fd_compare_crra_actorinit_v1/report.md): latent, and exp with the method's loss from the constant, perturbed and random starts (value-only critic).
 - [`fp_fd_compare_crra_sim_alt_v1`](fd_compare/fp_fd_compare_crra_sim_alt_v1/report.md): outer schemes: undamped simultaneous and alternating (default and other network bodies), averaged.
 
 Relative error = RMS(a − a_FD) / RMS(a_FD) per player on 64,000 query states from the FD equilibrium path; "players 1–3" pools players 1–3. Player 4 barely mines in the FD Nash (effort RMS 0.0021), so its absolute RMS is reported instead.

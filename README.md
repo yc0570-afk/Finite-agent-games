@@ -2,45 +2,44 @@
 
 Approximate Nash equilibria of an N-player continuous-time mining game (a dynamic Tullock contest), computed with
 **one algorithm for CARA, risk-neutral (linear) and CRRA terminal utilities**. Each player's best response is
-learned by an actor–critic search on simulated games; the players are coupled by **damped simultaneous fictitious
-play**. All results are numerical (seed 0, Princeton Della cluster); convergence of the full feedback-policy
-algorithm is not proved.
+learned by an actor–critic search on simulated games, and the players are coupled by **damped simultaneous
+fictitious play**. All results are numerical (seed 0, Princeton Della cluster); convergence of the full
+feedback-policy algorithm is not proved.
 
-**Main points**
+**The method** ([§1](#1-method))
 
-1. **One algorithm, every utility.** Same code and settings for CARA, linear and CRRA. Only the terminal cost, the
-   initial wealth law and, for CRRA, a positivity-preserving spending-rate parametrization change.
-   [§1](#1-one-algorithm-for-every-terminal-utility)
-2. **Ten players.** CARA and linear: **0.12%** and **0.10%** relative RMSE against the analytic Nash, with the exact
-   active set (who mines and who does not). CRRA has no reference: fresh best-response probes find no significant
-   improvement on the final profile, and six variants agree on players 1–5 within 2.1% (evidence, not a
-   certificate). [§2](#2-ten-player-results)
-3. **Damped simultaneous FP, η = 0.5.** All players best-respond to the same frozen profile, then move together:
-   $\pi_i \leftarrow (1-\eta)\pi_i + \eta\,\mathrm{BR}_i$. On ten players the alternatives fall short: the
-   undamped iteration cycles (88% / 72% error), averaging with $\eta_k=1/k$ is slow (1.45% / 3.59% after 100
-   rounds), and alternating updates converge but run one player at a time. A linearization at the Nash point gives
-   the local damping threshold, and the network runs follow it; local stability is not global (linear, η = 0.55:
-   locally stable, yet a 2-cycle from the actual start). [§3](#3-damped-simultaneous-fictitious-play)
-4. **Latent vs exp actor** ($q=\max(f,0)^3$ with exact zeros, vs $q=e^f$). exp's original gap to latent came from the
-   actor loss, not the parametrization. With the fixed loss, exp matches latent on 4-player CRRA vs the FD Nash (3.39% vs 3.61%; before 4.41%) and on ten-player
-   linear (late-round average 0.135% vs 0.132%; before 0.238%); on ten-player CARA the gap narrows (0.152% vs
-   0.123%; before 0.169%). exp remains slower on CRRA (+38–52%) and has no exact zeros.
-   [§4](#4-latent-vs-exp-actor)
-5. **Sobolev critic.** Originally harmful on CRRA (4-player error vs FD 3.61% → 5.72%). Two causes, both fixed:
-   heavy tails in physical wealth coordinates (→ log-wealth coordinates) and cumulative overfitting of the score
-   network (→ validated score fits). After the fix, a larger weight in log coordinates (β = 0.1–0.2) or per-player
-   coordinates lowers the 4-player CRRA error (average over rounds 31–40) from 3.89% to 3.1–3.2%, with ranges that do
-   not overlap value-only's (one seed). CARA and linear are already at their 0.1–0.2% noise floor; ten-player CRRA
-   reaches the same profile as value-only. [§5](#5-sobolev-critic)
-6. **Random start.** From a randomly initialized exp actor (first-round error 130–340%), the runs reach the same
-   equilibrium with the exact active set, but more slowly: at round 40, 0.28% / 0.48% on ten-player CARA / linear
-   (constant start 0.15% / 0.13%) and 4.21% vs FD (constant start 3.39%), still decreasing for linear and CRRA.
-   [§6](#6-starting-from-a-random-policy)
+1. **Damped simultaneous fictitious play, η = 0.5.** All players best-respond to the same frozen profile, then move
+   together: $\pi_i \leftarrow (1-\eta)\pi_i + \eta\,\mathrm{BR}_i$. With exact best responses the fixed points are
+   the Nash equilibria for every η, and a linearization at the Nash point gives the damping threshold; η = 0.5 lies
+   below it for the benchmarks. [§1.5](#15-outer-iteration-damped-simultaneous-fictitious-play)
+2. **Exponential actor**, $q=e^f$ (effort; spending rate for CRRA). The output is positive and smooth, and its
+   derivative $a'(f)=a$ never vanishes, so a player that has stopped mining still gets a gradient to start again.
+   [§1.3](#13-actor-exponential-output-and-random-start)
+3. **Random start.** The first policy is a randomly initialized actor network, not a hand-made policy: the algorithm
+   needs only the simulator, the terminal cost and a random network.
+   [§1.3](#13-actor-exponential-output-and-random-start)
+4. **Sobolev critic.** The best response uses the critic's gradient and jumps, so the critic is fitted on values and,
+   through a score-based identity with the same minimizer, on gradients; for CRRA in log-wealth coordinates.
+   [§1.4](#14-critic-sobolev-term)
 
-**Contents.** [§0 The game](#0-the-game) · [§1 Algorithm](#1-one-algorithm-for-every-terminal-utility) ·
-[§2 Ten players](#2-ten-player-results) · [§3 Damped FP](#3-damped-simultaneous-fictitious-play) ·
-[§4 Latent vs exp](#4-latent-vs-exp-actor) · [§5 Sobolev](#5-sobolev-critic) · [§6 Random start](#6-starting-from-a-random-policy) ·
-[Results index](results/README.md)
+The same code and settings serve the three utilities. Only the terminal cost, the initial wealth law and, for CRRA, a
+positivity-preserving spending-rate parametrization change.
+
+**Results** ([§2](#2-results-of-the-method); 40 rounds, seed 0)
+
+- **Ten players, CARA and linear:** 0.27% and 0.43% relative RMSE against the analytic Nash on held-out games, with the
+  right active set (who mines and who does not) on 99.99% of the states.
+- **Four players, CRRA:** 3.68% against a finite-difference (FD) Nash (players 1–3); player 4, who barely mines, stays
+  at the FD level.
+- **From a random start.** The first policy is far from equilibrium (ten-player total effort 11.75, against 3.3 at the
+  CARA Nash). The runs still reach the equilibrium, but need more rounds than runs started from a constant policy.
+
+**Reference runs** ([§3](#3-reference-runs)). Every component was also run with its alternatives: undamped, averaged
+and alternating outer iterations, the latent actor $q=\max(f,0)^3$, a constant start, a value-only critic and other
+Sobolev variants. These runs are kept as reference.
+
+**Contents.** [§0 The game](#0-the-game) · [§1 Method](#1-method) · [§2 Results](#2-results-of-the-method) ·
+[§3 Reference runs](#3-reference-runs) · [Results index](results/README.md)
 
 ---
 
@@ -67,7 +66,9 @@ algorithm is not proved.
 **Four-player games** (used for the FD comparison). Costs (0.2, 0.3, 0.25, 0.65), CRRA $\gamma$ = (0.5, 1, 1.5, 2).
 Player 4 barely mines in the FD Nash.
 
-## 1. One algorithm for every terminal utility
+## 1. Method
+
+### 1.1 Overview
 
 Training never uses the analytic solution as a label or a target. It needs:
 - a **simulator** of the game;
@@ -75,22 +76,25 @@ Training never uses the analytic solution as a label or a target. It needs:
 - the **critic**, which returns values, gradients and jumps.
 
 Exception (CARA, linear): the fixed **monitor states**, on which the inner stopping rule measures policy changes,
-are simulated under the analytic Nash law (see *Monitoring and evaluation*).
+are simulated under the analytic Nash law ([§1.6](#16-utilities-monitoring-and-evaluation)).
 
 All settings (network sizes, batch sizes, step, stopping and acceptance rules) are shared by the three utilities
-(`FPConfig`).
+(`FPConfig`). The method's options are `--actor exp --actor-init random --sobolev-beta β
+--score-validation-games 2048 --score-refresh-games 8192`, with `--sobolev-coordinates log` for CRRA; the code is in
+`finite_player_mining/` (driver `fictitious_play.py`).
 
-**Overview.** Setup; 40 rounds in which every player searches against frozen rivals, passes an acceptance test and
-moves by the damped update; final checks. Boxes marked *Sobolev only* run only with `--sobolev-beta` > 0 (§5); the
-actor box lists both output forms (§4); the dashed box is a diagnostic used by no update.
+A run: setup; 40 rounds in which every player searches against frozen rivals, passes an acceptance test and moves by
+the damped update; final checks. The dashed box is a diagnostic used by no update.
 
 ![Algorithm flowchart](figures/fig13_algorithm_flowchart.png)
 
-**Best response of player i against frozen rivals** (inner loop, `crra_experiment.unilateral_update`):
+### 1.2 Best response of player i against frozen rivals
+
+The inner loop (`crra_experiment.unilateral_update`):
 
 1. **Critic.** $V_i(t,x) = g_i(x_i) + (T-t)\,N_i(t,x)$, so the terminal condition holds exactly. $N_i$ is a width-64
-   network fitted by Monte Carlo regression (MSE) on the realized terminal costs of freshly simulated games, over
-   all time–state pairs (`networks.ValueCritic`, `training.fit_critics`).
+   network fitted on the realized terminal costs of freshly simulated games, over all time–state pairs, with the
+   loss of §1.4 (`networks.ValueCritic`, `training.fit_critics`).
 2. **Local Hamiltonian from the critic.** Let $G_{ii}=\partial_{x_i}V_i$ and $Z_{ij}=V_i(x+re_j)-V_i(x)$ (the
    jump when $j$ wins). With rival efforts frozen,
    $$H_i(a) = -c_i\,a\,G_{ii} + \lambda\,\frac{a\,Z_{ii} + E}{a+B},\qquad B=\sum_{j\ne i}a_j,\quad E=\sum_{j\ne i}a_jZ_{ij}.$$
@@ -103,10 +107,10 @@ actor box lists both output forms (§4); the dashed box is a diagnostic used by 
    Rows with $Q\le0$, $p\le0$ or no active rival are handled separately (the last by an $\varepsilon$-best-response
    entry/exit rule). $U$ is the target bound: none for CARA and linear, a spending rate of 50 for CRRA (a bound on
    the targets, not on the executed actor).
-4. **Actor.** The actor is fitted to the targets (§4 gives the loss). Steps 1–4 repeat until the policy stops
-   moving on the monitor states, or the budget runs out: the mean policy over the last 5 inner rounds is compared
-   with the 5 before, against the round-to-round noise. The first FP round uses 20–100 inner rounds; later rounds
-   use 10–60. The result is an approximate best response.
+4. **Actor.** The exponential actor is fitted to the targets (§1.3). Steps 1–4 repeat until the policy stops moving
+   on the monitor states, or the budget runs out: the mean policy over the last 5 inner rounds is compared with the
+   5 before, against the round-to-round noise. The first FP round uses 20–100 inner rounds; later rounds use 10–60.
+   The result is an approximate best response.
 5. **Acceptance test.** The new best response $C$ is compared with the search's start $S$ (the player's previous best
    response) against the same frozen rivals, on 4,096 paired games. $C$ is rejected, and the whole search undone,
    if a game's cost explodes or if $\overline{J(C)-J(S)} > \max(3\,\mathrm{SE},\,0.001\,|J(S)|)$; then $S$ is this
@@ -114,9 +118,109 @@ actor box lists both output forms (§4); the dashed box is a diagnostic used by 
 
 ![Inner search](figures/fig11_inner_search.png)
 
-Inside the searches (ten-player CARA): in the first outer round the policy moves by 10–100% per inner round at the
-start, and a search needs about 20 inner rounds; later searches start from the previous best response, move by
-0.1–1% per inner round, and most stop after the minimum of 10.
+Inside the searches (ten-player CARA, baseline run of §3.1): in the first outer round the policy moves by 10–100%
+per inner round at the start, and a search needs about 20 inner rounds; later searches start from the previous best
+response, move by 0.1–1% per inner round, and most stop after the minimum of 10.
+
+### 1.3 Actor: exponential output and random start
+
+- **Output.** $q=\exp(\min(f,\log 50))>0$, with $f(t,x)$ the network output: the effort (CARA, linear) or the
+  spending rate $u$, with effort $a=u\,x_i/c_i$ (CRRA); the cap at 50 keeps the output bounded.
+- **Why exponential.** The output is positive without a projection, and its derivative $a'(f)=a$ is positive
+  everywhere. For the latent actor of the reference runs, $q=\max(f,0)^3$, the derivative is zero for $f\le0$: where
+  a player has stopped, the effort error gives no gradient to start again (§3.3).
+- **Random start.** The first policy is $f=N(t,x)$, the network at its random initialization (last layer at
+  PyTorch's default initialization, drawn from the seed; no constant offset). For seed 0 the per-player mean of $N$
+  lies between −1.5 and +1.6, and in the ten-player games the players' mean initial efforts range from 0.32 to 3.50
+  (total 11.75, against 3.3 at the CARA Nash).
+- **Why a random start.** No hand-made initial policy enters the algorithm. The constant start of the reference runs
+  (effort 0.32 per player with ten players, total 3.2) is already close to the CARA Nash total of 3.3; a random
+  network carries no such information and tests the iteration far from equilibrium. A random start needs the
+  exponential output: a random latent network gives exact zeros wherever $f<0$, with no gradient to leave them.
+- **Loss.** With $a$ the effort, $y$ the effort target and $s$ the RMS of the targets in the table (at least 0.05),
+  $$L(f)=\frac{(a(f)-y)^2}{s^2}+0.03\,\ell(f).$$
+  The effort term matches the evaluation metric. The label term $\ell$ acts on the output $f$, where the effort
+  term's gradient, which carries the factor $a'(f)=a$, is small at small efforts:
+  - $\ell(f)=(f-f^{\ast})^2$ with $f^{\ast}=\log\mathrm{clip}(q^{\ast},10^{-4},50)$, $q^{\ast}$ the target in the
+    output's units, on rows with $y>10^{-3}$;
+  - $\ell(f)=[f-f_{\text{off}}]_+^2$ on rows with $y\le10^{-3}$ (exits included), with
+    $f_{\text{off}}=\log(c_i10^{-3}/x_i)$ (CRRA) or $\log10^{-3}$ (CARA, linear): it asks only for effort
+    ≤ $10^{-3}$, the threshold at which a player counts as inactive.
+
+  For this output the label term is a squared relative error, so a small weight keeps rows with small targets from
+  dominating; §3.3 compares this loss with the original one. There are no exact zeros: with this loss, inactive
+  players ended near effort $4\times10^{-8}$ in the ten-player runs of §3.3.
+
+### 1.4 Critic: Sobolev term
+
+The best response uses derivatives and jumps of the critic (§1.2), so the critic fit also uses derivative
+information. The critic's residual part is $R=(T-t)N$; its label is $Y-g$, the realized terminal cost $Y$ of the game
+minus the terminal cost $g=g_i(x_i)$ at the current state. The loss is MSE $+\,\beta S$ with
+$$S=\mathbb E\big[\,|\nabla R|^2 + 2\,(Y-g)\,(\Delta R+\nabla R\cdot s)\,\big],\qquad s=\nabla_x\log p_t(x).$$
+By integration by parts, with the exact score of the sampling law and vanishing boundary terms,
+$S=\mathbb E|\nabla R-\nabla h|^2-\mathbb E|\nabla h|^2$ with $h=\mathbb E[Y-g\mid t,x]$: over an unrestricted function
+class it has the same minimizer as the MSE alone, and it adds gradient supervision.
+
+- **Score.** The score $s$ of the state distribution is learned per player by implicit score matching
+  ($\mathbb E[\tfrac12|s|^2+\nabla\cdot s]$). It is refitted at the start of every best-response search on 8,192
+  fresh games, checked every 50 steps on 2,048 independent games, keeping the best network, and frozen during the
+  search (`finite_player_mining/sobolev.py`). Since the actor moves during the search, the score lags slightly behind
+  the current state law.
+- **CRRA: log-wealth coordinates.** Wealth is positive, and in physical coordinates the score $(s_z-1)/x$
+  ($z=\log x$) and the derivatives carry $1/x$ factors that blow up at low wealth. The method uses the same identity
+  in $z=\log x$:
+  $$S_z=\mathbb E\big[|\nabla_zR|^2+2(Y-g)(\Delta_zR+\nabla_zR\cdot s_z)\big]=\mathbb E|\nabla_zR-\nabla_zh|^2-\mathbb E|\nabla_zh|^2.$$
+  Since $\partial_{z_j}R=x_j\,\partial_{x_j}R$, this is the physical identity with the gradient error weighted by
+  $x_j^2$, the weight used by score matching for positive data (Hyvärinen, 2007): the same minimizer $R=h$, a
+  different norm.
+- **CARA, linear.** Wealth can be negative, so physical coordinates.
+- **Weight.** β = 0.1 for CRRA and β = 0.025 for CARA and linear in the runs of §2. Other coordinates, weights and
+  score fits are compared in §3.4.
+
+### 1.5 Outer iteration: damped simultaneous fictitious play
+
+**Update.** Write $\pi^k$ for the profile after round $k$. In round $k+1$:
+1. Every player $i$ computes a converged best response $\mathrm{BR}_i^{k+1}$ against the **same frozen** profile
+   $\pi^k_{-i}$, in parallel.
+2. All players then move **simultaneously**:
+   $$\pi_i^{k+1}(t,x) = (1-\eta)\,\pi_i^k(t,x) + \eta\,\mathrm{BR}_i^{k+1}(t,x),\qquad \eta=0.5.$$
+
+It is a Jacobi-type update, not one player after another, so each player runs in its own process. The efforts are
+mixed at every state $(t,x)$. The mixture is stored exactly, as an ensemble of the initial actor and all past best
+responses with weights $(1-\eta)^k$ and $\eta(1-\eta)^{k-j}$; members below weight $10^{-4}$ are dropped (at most 14
+members at η = 0.5). With exact best responses, the fixed points are the Nash equilibria for every η. $\eta=1$ is the
+undamped iteration of Han, Hu and Long (2020). $\eta_k=1/k$ gives the running average of all best responses'
+*actions*; it is related to classical fictitious play, which averages *mixed strategies*, but not the same, because
+payoffs are not linear in actions.
+
+**Why damping (linearization at the Nash point).**
+- **The best-response Jacobian.** In the Tullock stage game, the best response of player $i$ depends on its
+  rivals through $B=\sum_{j\ne i}a_j$. The Jacobian of the joint best-response map is
+  $$J = D(\mathbf 1\mathbf 1^\top - I),\qquad D=\mathrm{diag}(d_i),\quad d_i=\frac{2s_i-1}{2(1-s_i)},$$
+  where $s_i$ is player $i$'s equilibrium share and the sum runs over the $m$ active players.
+- **Undamped, it cycles.** With ten players the leading eigenvalue is negative (all active players move together)
+  and large: spectral radius 1.96 (CARA) and 2.46 (linear). The undamped iteration oscillates.
+- **Damped eigenvalues** are $1-\eta+\eta\mu$. For these benchmarks the spectrum is real, and the iteration is
+  locally stable iff $\eta<2/(1-\mu_{\min})$: CARA 0.676, linear 0.578. A simple sufficient rule (since
+  $d_i\ge-\tfrac12$) is $\eta<4/(m+1)$: 0.571 (CARA, $m=6$), 0.500 (linear, $m=7$).
+- **Fastest local rate** is at $\eta^{\ast}=2/(2-\mu_{\max}-\mu_{\min})$: 0.574 (CARA), 0.503 (linear). At η = 0.5 the
+  local rate is 0.735 (CARA) and 0.741 (linear).
+- **Best-response errors.** The damped map's linearization contracts at the rate $\rho_\eta$ in the weighted norm
+  $\|x\|_W^2=\sum_i x_i^2/|d_i|$ (all active shares are below 1/2 here, so $d_i<0$ and $J$ is self-adjoint in this
+  norm). So for every $q>\rho_\eta$ the damped map itself is a contraction with factor $q$ on a small enough
+  neighborhood of the Nash point. With best-response errors $\le\xi_k$ and pruning errors $\le\delta_k$ in that
+  norm, and iterates that stay in the neighborhood,
+  $\limsup_k e_k \le (\eta\,\sup_k\xi_k+\sup_k\delta_k)/(1-q)$. For $\eta\le\eta^{\ast}$ the amplification of
+  best-response errors is $\eta/(1-\rho_\eta)=1/(1-\mu_{\max})\approx1.9$ (CARA and linear), the same for every
+  such η. Damping also smooths best-response noise; for independent noise around a fixed target the variance factor
+  would be $\eta/(2-\eta)$, but inside the feedback loop it depends on $J$.
+- **Validity.** A local calculation for the constant CARA and linear equilibria with a fixed active set; it does
+  not cover the full feedback-policy algorithm or the basin of attraction.
+
+The network runs follow this calculation for every η tried, and the undamped, averaged and alternating iterations
+fall short (§3.2).
+
+### 1.6 Utilities, monitoring and evaluation
 
 What differs between the utilities:
 
@@ -125,11 +229,13 @@ What differs between the utilities:
 | actor output | effort $a$ | spending rate $u$, with $a = u\,x_i/c_i$ |
 | wealth update between events | Euler $x \leftarrow x - c\,a\,dt$, effort frozen on each step | $x \leftarrow x\,e^{-u\,dt}$, exact for the frozen rate: wealth stays positive |
 | initial wealth | Gaussian | lognormal |
+| Sobolev coordinates | physical | log wealth |
 
 Monitoring and evaluation:
 - **Monitor states.** A fixed state set, used by the inner stopping rule and the per-round summaries. CRRA: simulated
-  under the initial profile. CARA and linear: simulated under the analytic Nash profile, so the analytic solution
-  decides *where* the stopping rule measures policy changes (it never enters a target or a loss).
+  under the constant initial profile of the reference runs, whatever the start. CARA and linear: simulated under the
+  analytic Nash profile, so the analytic solution decides *where* the stopping rule measures policy changes (it never
+  enters a target or a loss).
 - **Analytic Nash** (CARA, linear): 24,000 fresh held-out games simulated under the Nash profile, 64 time steps (the
   reports also contain a 128-step evaluation, which agrees closely).
 - **FD Nash** (4-player CRRA): 64,000 query states (4,000 FD equilibrium paths × 16 times); the FD grids p41 and p61
@@ -137,11 +243,73 @@ Monitoring and evaluation:
 - **Final probes** (all models): a fresh best-response search against the final profile; a significant cost
   reduction would reveal exploitability, but finding none is evidence rather than proof.
 
-Code: `finite_player_mining/` (driver `fictitious_play.py`).
+## 2. Results of the method
 
-## 2. Ten-player results
+Settings: exponential actor from a random start with the loss of §1.3; Sobolev critic with validated score fits (CRRA:
+log coordinates, β = 0.1; CARA, linear: physical coordinates, β = 0.025); η = 0.5; 40 rounds; seed 0; one process per
+player.
 
-Settings: η = 0.5, 40 rounds, latent actor, value-only critic, 10 CPUs (one process per player).
+| | Ten-player CARA | Ten-player linear | Four-player CRRA |
+|---|---|---|---|
+| reference | analytic Nash | analytic Nash | FD Nash |
+| error: final / previous round / last best responses | **0.266%** / 0.328% / 0.310% | **0.429%** / 0.453% / 0.643% | **3.68%** / 3.75% / 3.66% |
+| error per round: round 1 / first round below 5% / rounds 31–40, mean (min–max) | 137.9% / 10 / 0.400% (0.242–0.598%) | 131.2% / 27 / 0.768% (0.380–1.616%) | 355.2% / 27 / 4.01% (3.68–4.25%) |
+| active set | 99.991% | 99.994% | — |
+| significant final probes | inactive players only (P8, P9) | inactive players only (P8–P10) | none |
+| acceptance-test rejections | 0 | 0 | 2 (P4, rounds 3 and 4) |
+| training | 6.0 h | 8.6 h | 4.6 h |
+
+![The method, error per round](figures/fig14_method_runs.png)
+
+- **Error.** Relative RMSE of efforts. Final errors, CARA and linear: pooled over players, on 24,000 held-out games
+  simulated under the Nash profile (64 steps); per-round errors are on the monitor states. Four-player CRRA: pooled
+  over players 1–3 on the 64,000 FD query states; player 4 barely mines in the FD Nash, so its absolute RMS is
+  reported instead: 0.0015 (FD effort RMS 0.0021).
+- **By player** (final). CARA P1–P6: 0.15, 0.28, 0.21, 0.29, 0.67, 1.06%; linear P1–P7: 0.28, 0.22, 0.37, 0.77,
+  0.69, 0.92, 2.15% (in both, the largest error is on the smallest active miner). Four-player CRRA P1–P3: 2.44,
+  4.65, 6.23%; players 1–3 at low wealth 6.22% and at t = 0 4.98%.
+- **Final probes.** Significant gains appear only for inactive players and are at most 7×10⁻⁶ (linear P8). The
+  largest gains of active players, 9.6×10⁻⁵ (CARA P2), 2.5×10⁻⁴ (linear P7) and 5.2×10⁻⁴ (four-player CRRA P2),
+  are not significant. Costs are of order 1.
+- **Per round.** CARA falls below 1% at round 15 and then stays at 0.24–0.81%: learning error, since the damped
+  iteration with exact best responses from the same mean start is below 0.1% by round 19. Linear follows that exact
+  iteration down to about 1% (round 33); the exact iteration itself is still at 0.11% at round 40, so most of the
+  slow convergence there belongs to the damped iteration from this start. Four-player CRRA is still falling at round
+  40 (4.38% at round 30, 3.68% at round 40).
+- **Ten-player CRRA** has no reference solution; runs that differ from the method in the start and in the actor or
+  the critic agree on the large players (§3.1).
+
+From the random start the runs need more rounds than from a constant start, and at round 40 their errors are higher
+(first table of §3).
+
+## 3. Reference runs
+
+Earlier runs used other choices for the components. They are kept as reference. The table changes the method's
+components one or more at a time (40 rounds, seed 0; error against the analytic Nash on held-out games, and against
+the FD Nash for players 1–3):
+
+| Run | Ten-player CARA | Ten-player linear | Four-player CRRA |
+|---|---|---|---|
+| **method** (§2) | 0.266% | 0.429% | 3.68% |
+| value-only critic | 0.283% | 0.483% | 4.21% |
+| constant start | 0.219% | 0.090% | 2.88% |
+| constant start, value-only critic | 0.152% | 0.132% | 3.39% |
+| constant start, latent actor | 0.112% | 0.072% | 2.94% |
+| constant start, latent actor, value-only critic (baseline, §3.1) | 0.123% | 0.101% | 3.61% |
+
+- **Sobolev critic.** On four-player CRRA it lowers the error by 0.5–0.7 percentage points in every pairing
+  (3.61 → 2.94, 3.39 → 2.88, 4.21 → 3.68%). On ten-player CARA and linear the changes are within ±0.07 percentage
+  points (§3.4).
+- **Random start.** It costs rounds: at round 40 the random-start runs are above the constant-start runs in every
+  pairing. In ten-player linear the outer iteration itself is slow from the random start's mean efforts (§3.5).
+- **Actor.** With the method's loss (§1.3) the exponential actor is close to the latent one: better on four-player
+  CRRA, equal on ten-player linear over the last rounds, slightly worse on ten-player CARA (§3.3).
+- **Outer iteration.** The undamped iteration cycles, the averaged one is slow, and the alternating one runs one
+  player at a time (§3.2).
+
+### 3.1 Ten-player baseline: latent actor, value-only critic, constant start
+
+Settings: η = 0.5, 40 rounds, latent actor, value-only critic, constant start, 10 CPUs (one process per player).
 
 | Model | Held-out error vs Nash: final / previous round / last best responses | Active set | Largest probe gain | Training |
 |---|---|---|---|---|
@@ -172,46 +340,32 @@ Settings: η = 0.5, 40 rounds, latent actor, value-only critic, 10 CPUs (one pro
 | latent, η = 0.5 | 0.883 | 0.661 | 0.489 | 0.299 | 0.150 | 0.094 | 0.046 | 0.029 | 0.011 | 0.006 |
 | latent, η = 0.3 (50 rounds) | 0.878 | 0.652 | 0.489 | 0.301 | 0.153 | 0.098 | 0.047 | 0.029 | 0.012 | 0.005 |
 | exp actor | 0.871 | 0.667 | 0.484 | 0.305 | 0.149 | 0.093 | 0.046 | 0.029 | 0.011 | 0.005 |
-| Sobolev critic, fixed | 0.876 | 0.654 | 0.494 | 0.299 | 0.152 | 0.097 | 0.047 | 0.029 | 0.011 | 0.006 |
+| Sobolev critic, log coordinates, validated score | 0.876 | 0.654 | 0.494 | 0.299 | 0.152 | 0.097 | 0.047 | 0.029 | 0.011 | 0.006 |
 
 Measured as spread over mean, players 1–5, 7 and 8 agree to within 3% and player 6 to within 5%. The two smallest
 players (effort ≈ 0.01) differ by 10–15%.
 
 ![Ten-player CRRA variants](figures/fig9_crra10_variants.png)
 
-The figure follows four players round by round in six variants: the four above, plus exp with the fixed loss (§4)
-and the Sobolev critic at β = 0.1 (§5). Difference of each variant's mean effort (rounds 31–40) from the baseline
-(latent, η = 0.5):
+The figure follows four players round by round in six variants: the four above, plus exp with the method's loss (§1.3)
+and the Sobolev critic at β = 0.1. Difference of each variant's mean effort (rounds 31–40) from the baseline (latent,
+η = 0.5):
 
 | Player | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
 |---|---|---|---|---|---|---|---|---|---|---|
 | baseline mean effort | 0.883 | 0.661 | 0.489 | 0.299 | 0.150 | 0.0938 | 0.0457 | 0.0288 | 0.0105 | 0.0056 |
 | latent, η = 0.3 | −0.6% | −1.4% | −0.1% | +0.9% | +2.0% | +4.0% | +1.9% | −1.0% | +10.4% | −13.3% |
 | exp, original loss | −1.4% | +0.9% | −1.0% | +2.1% | −0.8% | −0.8% | −0.1% | −0.5% | +7.2% | −13.5% |
-| exp, fixed loss | −0.6% | −1.0% | −0.4% | +1.1% | +1.4% | +0.4% | +0.2% | −3.1% | +18.5% | +1.7% |
+| exp, method's loss | −0.6% | −1.0% | −0.4% | +1.1% | +1.4% | +0.4% | +0.2% | −3.1% | +18.5% | +1.7% |
 | Sobolev β = 0.025, log | −0.9% | −1.1% | +0.9% | +0.2% | +1.4% | +3.2% | +2.9% | +1.1% | +8.6% | −0.8% |
 | Sobolev β = 0.1, log | −0.8% | −0.7% | −0.2% | +0.6% | +0.8% | +4.1% | +2.9% | +0.2% | +5.0% | −3.0% |
 
 Players 1–5 agree within 2.1% and players 6–8 within 4.1%; players 9–10 (efforts 0.011 and 0.006) differ by up to
 18.5%.
 
-## 3. Damped simultaneous fictitious play
+### 3.2 Outer iteration
 
-**Update.** Write $\pi^k$ for the profile after round $k$. In round $k+1$:
-1. Every player $i$ computes a converged best response $\mathrm{BR}_i^{k+1}$ against the **same frozen** profile
-   $\pi^k_{-i}$, in parallel.
-2. All players then move **simultaneously**:
-   $$\pi_i^{k+1}(t,x) = (1-\eta)\,\pi_i^k(t,x) + \eta\,\mathrm{BR}_i^{k+1}(t,x),\qquad \eta=0.5.$$
-
-It is a Jacobi-type update, not one player after another. The efforts are mixed at every state $(t,x)$. The
-mixture is stored exactly, as an ensemble of the initial actor and all past best responses with weights
-$(1-\eta)^k$ and $\eta(1-\eta)^{k-j}$; members below weight $10^{-4}$ are dropped (at most 14 members at η = 0.5).
-With exact best responses, the fixed points are the Nash equilibria for every η. $\eta=1$ is the undamped
-iteration of Han, Hu and Long (2020). $\eta_k=1/k$ gives the running average of all best responses' *actions*;
-it is related to classical fictitious play, which averages *mixed strategies*, but not the same, because payoffs
-are not linear in actions.
-
-**Four outer schemes compared** (same inner search, latent actor, value-only critic, seed 0):
+**Four outer schemes compared** (same inner search, latent actor, value-only critic, constant start, seed 0):
 
 | Outer scheme | 10-player CARA, held-out | 10-player linear, held-out | players in parallel | 10-player training | 4-player CRRA vs FD (players 1–3) |
 |---|---|---|---|---|---|
@@ -235,35 +389,10 @@ are not linear in actions.
 The averaged, undamped and alternating runs come from earlier code versions (23b, 24b, 24a; the averaged runs keep
 the exact average for 20 rounds and a distilled average after that); summaries in [results/](results/README.md).
 
-**Why damping is needed (linearization at the Nash point).**
-- **The best-response Jacobian.** In the Tullock stage game, the best response of player $i$ depends on its
-  rivals through $B=\sum_{j\ne i}a_j$. The Jacobian of the joint best-response map is
-  $$J = D(\mathbf 1\mathbf 1^\top - I),\qquad D=\mathrm{diag}(d_i),\quad d_i=\frac{2s_i-1}{2(1-s_i)},$$
-  where $s_i$ is player $i$'s equilibrium share and the sum runs over the $m$ active players.
-- **Undamped, it cycles.** With ten players the leading eigenvalue is negative (all active players move together)
-  and large: spectral radius 1.96 (CARA) and 2.46 (linear). The undamped iteration oscillates.
-- **Damped eigenvalues** are $1-\eta+\eta\mu$. For these benchmarks the spectrum is real, and the iteration is
-  locally stable iff $\eta<2/(1-\mu_{\min})$: CARA 0.676, linear 0.578. A simple sufficient rule (since $d_i\ge-\tfrac12$) is
-  $\eta<4/(m+1)$: 0.571 (CARA, $m=6$), 0.500 (linear, $m=7$).
-- **Fastest local rate** is at $\eta^{\ast}=2/(2-\mu_{\max}-\mu_{\min})$: 0.574 (CARA), 0.503 (linear). At η = 0.5 the
-  local rate is 0.735 (CARA) and 0.741 (linear).
-- **Best-response errors.** The damped map's linearization contracts at the rate $\rho_\eta$ in the weighted norm
-  $\|x\|_W^2=\sum_i x_i^2/|d_i|$ (all active shares are below 1/2 here, so $d_i<0$ and $J$ is self-adjoint in this
-  norm). So for every $q>\rho_\eta$ the damped map itself is a contraction with factor $q$ on a small enough
-  neighborhood of the Nash point. With best-response errors $\le\xi_k$ and pruning errors $\le\delta_k$ in that
-  norm, and iterates that stay in the neighborhood,
-  $\limsup_k e_k \le (\eta\,\sup_k\xi_k+\sup_k\delta_k)/(1-q)$. For $\eta\le\eta^{\ast}$ the amplification of
-  best-response errors is $\eta/(1-\rho_\eta)=1/(1-\mu_{\max})\approx1.9$ (CARA and linear), the same for every
-  such η. Damping also smooths best-response noise; for
-  independent noise around a fixed target the variance factor would be $\eta/(2-\eta)$, but inside the
-  feedback loop it depends on $J$.
-- **Validity.** A local calculation for the constant CARA and linear equilibria with a fixed active set; it does
-  not cover the full feedback-policy algorithm or the basin of attraction.
+**The damping factor: the network runs follow the linearization of §1.5** (solid = network, dashed = the same damped
+iteration with exact best responses):
 
 ![Damping theory](figures/fig7_damping_theory.png)
-
-**The network runs follow the theory** (figure above: solid = network, dashed = the same damped iteration with
-exact best responses):
 
 | Model | η | Local rate | Exact best responses | Network run |
 |---|---|---|---|---|
@@ -275,34 +404,32 @@ exact best responses):
 - The network run tracks the exact iteration down to the network's noise floor (0.1–0.2%).
 - Linear η = 0.55 is **locally** stable but falls into a 2-cycle from the actual start. Local contraction does not
   imply global convergence.
-- The stable choices reach similar final errors and differ in the number of rounds. We use η = 0.5.
+- The stable choices reach similar final errors and differ in the number of rounds. The method uses η = 0.5.
 
-## 4. Latent vs exp actor
+### 3.3 Actor: latent and exponential
 
-### Implementation
+**The two outputs.** Both actors use the same network body and, in these runs, the same constant starting policy
+(the exp actor starts at $f=\log$ of the latent start). The output $q$ is the effort (CARA, linear) or the spending
+rate (CRRA).
 
-Both actors use the same network body, the same initialization and the same starting policy (the exp actor starts
-at $f=\log$ of the latent start). The output $q$ is the effort (CARA, linear) or the spending rate (CRRA).
-
-| | latent (default) | exp (`--actor exp`) |
+| | latent | exp (the method) |
 |---|---|---|
 | output | $q=\max(f,0)^3$: exact zeros | $q=\exp(\min(f,\log 50))>0$ |
 | label $f^{\ast}$ for a target $q^{\ast}$ | $\sqrt[3]{q^{\ast}}$; exits slightly below 0 ($\ge -0.125$) | $\log(\mathrm{clip}(q^{\ast},10^{-4},50))$ |
-| inactive players | exactly 0 | about $10^{-4}$ (original loss), about $4\times10^{-8}$ (fixed loss); inactive means effort ≤ $10^{-3}$ |
+| inactive players | exactly 0 | about $10^{-4}$ (original loss), about $4\times10^{-8}$ (method's loss); inactive means effort ≤ $10^{-3}$ |
 | upper bound on the executed output | none | 50 |
 
-The actor is fitted to the best-response targets $y$ with a mixed loss of the **effort error** and a **label
-term** (`training.fit_actor`):
+**The original loss.** Both actors were first fitted with a mixed loss of the effort error and a label term
+(`training.fit_actor`):
 $$L(f)=\frac{(a(f)-y)^2}{s^2} + \beta\,(f-f^{\ast})^2,\qquad \beta=0.3,$$
-with $s$ the RMS of the targets in the table (at least 0.05). The effort term matches the evaluation metric. The
-label term is an auxiliary term in the network-output coordinate: its gradient $2(f-f^{\ast})$ does not vanish
-where the effort term's gradient, which carries the factor $a'(f)$, does. For latent, $a'(f)=0$ for $f\le0$, so at
-such a state the effort term alone gives no gradient for re-entry; for exp, $a'(f)=a$ is tiny at tiny efforts. Both terms
-vanish together when $a(f)=y$ exactly; the weight $\beta$ matters through the optimization and through how fitting
-errors are traded off across rows. For latent, the label term is a two-sided square around the exit label
-$-0.125$, even though every $f\le 0$ gives the same zero effort.
+with $s$ the RMS of the targets in the table (at least 0.05). The label term's gradient $2(f-f^{\ast})$ does not
+vanish where the effort term's gradient, which carries the factor $a'(f)$, does. For latent, $a'(f)=0$ for $f\le0$,
+so at such a state the effort term alone gives no gradient for re-entry; for exp, $a'(f)=a$ is tiny at tiny efforts.
+Both terms vanish together when $a(f)=y$ exactly; the weight $\beta$ matters through the optimization and through
+how fitting errors are traded off across rows. For latent, the label term is a two-sided square around the exit
+label $-0.125$, even though every $f\le 0$ gives the same zero effort.
 
-### Results (original loss, η = 0.5, seed 0)
+**Results with the original loss** (η = 0.5, seed 0):
 
 | | latent | exp |
 |---|---|---|
@@ -310,14 +437,13 @@ $-0.125$, even though every $f\le 0$ gives the same zero effort.
 | 10-player linear, held-out vs Nash | **0.101%** | 0.225% |
 | 4-player CRRA vs FD, players 1–3: all / low wealth / t = 0 | **3.61 / 6.80 / 5.00%** | 4.41 / 9.39 / 5.45% |
 | 4-player CRRA, P4 absolute RMS (FD effort RMS 0.0021) | 0.0015 | 0.0018 |
-| 10-player CRRA | mean efforts agree (§2); no significant probes | same |
+| 10-player CRRA | mean efforts agree (§3.1); no significant probes | same |
 | time per round, 10-player / 4-player CRRA | 564 s / 101 s | 754 s (+34%) / 154 s (+52%) |
 
 exp is better on the smallest active player (CARA P6 0.49% vs 0.88%; linear P7 0.85% vs 1.38%) and worse on the
 middle players (CARA P4, P5; linear P6; 4-player CRRA P2, P3).
 
-### Why exp lost, and the fix
-
+**Why exp lost with the original loss, and the method's loss.**
 - **The label term is much heavier for exp.** For an unclipped positive target and a prediction near it,
   $f-f^{\ast}\approx (a-y)/a'(f)$, so the local weight of the label term relative to the effort term is
   $\beta s^2/(a'(f))^2$. With $a'(f)=3q^{2/3}$ (latent) versus $q$ (exp):
@@ -334,18 +460,17 @@ middle players (CARA P4, P5; linear P6; 4-player CRRA P2, P3).
 - **Frozen-target test** (4-player CRRA). Both actors fit the same target table, built from the round-40 critic
   and rivals, from the same start. Held-out absolute RMSE of effort after 200 Adam steps (the per-round budget):
 
-  | | latent | exp, original loss | exp, fixed loss |
+  | | latent | exp, original loss | exp, method's loss |
   |---|---|---|---|
   | P2 | 0.090 | 0.177 | 0.085 |
   | P3 | 0.083 | 0.206 | 0.087 |
 
-  With long budgets (10,000 steps) a gap remains on P3: 0.0226 (latent) vs 0.0281 (exp, fixed loss).
-- **Fix** (`--actor-latent-weight 0.03 --exp-near-zero one_sided`). Only the label term changes:
+  With long budgets (10,000 steps) a gap remains on P3: 0.0226 (latent) vs 0.0281 (exp, method's loss).
+- **The method's loss** (§1.3; `--actor-latent-weight 0.03 --exp-near-zero one_sided`) changes only the label term:
   - $\beta=0.03$. This was not tuned: at $q=0.3$ the local match to latent is about 0.015.
   - On rows whose effort target is $y\le10^{-3}$ (exits included), the label term becomes one-sided,
-    $\beta\,[f-f_{\text{off}}]_+^2$ with $f_{\text{off}}=\log(c_i10^{-3}/x_i)$ (CRRA) or $\log 10^{-3}$ (CARA,
-    linear): it asks only for effort ≤ $10^{-3}$, not for a point value. Every other row keeps
-    $\beta\,(f-f^{\ast})^2$.
+    $\beta\,[f-f_{\text{off}}]_+^2$: it asks only for effort ≤ $10^{-3}$, not for a point value. Every other row
+    keeps $\beta\,(f-f^{\ast})^2$.
   - The effort term is unchanged on every row: near-zero rows are still fitted to their own target $y$, and rows
     with $y=0$ keep being pushed toward zero.
 
@@ -354,9 +479,9 @@ middle players (CARA P4, P5; linear P6; 4-player CRRA P2, P3).
   counts as inactive. In a formal-size pilot, round-2 actor fit errors dropped from 0.109 / 0.113 / 0.111 / 0.023
   to 0.045 / 0.050 / 0.057 / 0.014 (P1–P4).
 
-### Result of the fix: full run, 4-player CRRA vs FD (η = 0.5, seed 0)
+**Four-player CRRA vs FD** (η = 0.5, constant start, value-only critic, seed 0):
 
-| | latent | exp, original loss | exp, fixed loss |
+| | latent | exp, original loss | exp, method's loss |
 |---|---|---|---|
 | players 1–3: final / previous round / last best responses | 3.61 / 3.58 / 3.78% | 4.41 / 4.62 / 4.83% | **3.39 / 3.45 / 3.50%** |
 | players 1–3, average over rounds 31–40 | 3.89% | 4.76% | **3.69%** |
@@ -370,14 +495,14 @@ middle players (CARA P4, P5; linear P6; 4-player CRRA P2, P3).
 ![Latent vs exp, four-player CRRA vs FD](figures/fig2_exp_actor_fd.png)
 
 - **Actor training (right panel).** The original exp fits its own targets worse: the RMSE of the actor fit after the
-  last inner round averages 0.0155 over rounds 31–40, against 0.0097 for latent and 0.0079 for the fixed exp,
-  with spikes up to 0.077.
-- The fix removes exp's gap. By own-wealth bucket (states where the FD Nash mines), the original exp was worse
-  than latent in every bucket of P2 and P3. Most of its aggregate gap came from middle and high wealth, where most
-  states are. At wealth ≥ 0.2 the fixed exp is as accurate as latent or better (P3 at wealth ≥ 0.5: 3.1% vs 4.5%
-  latent vs 5.6% original).
+  last inner round averages 0.0155 over rounds 31–40, against 0.0097 for latent and 0.0079 for exp with the method's
+  loss, with spikes up to 0.077.
+- The method's loss removes exp's gap. By own-wealth bucket (states where the FD Nash mines), the original exp was
+  worse than latent in every bucket of P2 and P3. Most of its aggregate gap came from middle and high wealth, where
+  most states are. At wealth ≥ 0.2 exp with the method's loss is as accurate as latent or better (P3 at wealth ≥ 0.5:
+  3.1% vs 4.5% latent vs 5.6% original).
 
-  | Player 3, own wealth (FD mines) | latent | exp, original loss | exp, fixed loss | FD mean effort |
+  | Player 3, own wealth (FD mines) | latent | exp, original loss | exp, method's loss | FD mean effort |
   |---|---|---|---|---|
   | 0.05–0.2 | 26.5% (mean 0.053) | 49.8% (mean 0.063) | 32.6% (mean 0.052) | 0.069 |
   | 0.2–0.5 | 9.4% | 12.8% | 8.7% | 0.222 |
@@ -386,15 +511,16 @@ middle players (CARA P4, P5; linear P6; 4-player CRRA P2, P3).
 - One gap remains: P3 at low-to-middle wealth (0.05–0.2), 32.6% vs 26.5% for latent. There both underspend (mean
   effort 0.053 and 0.052 vs FD 0.069). The original exp had the largest relative error in this bucket (49.8%)
   with a mean effort close to FD (0.063), so its error there was scatter rather than a downward bias.
-- The differences between latent and the fixed exp (about 0.2 percentage points) are within single-seed noise.
-- During training, the fixed loss never labelled a positive target at the floor. In the last rounds, 20–30% of
+- The differences between latent and exp with the method's loss (about 0.2 percentage points) are within single-seed
+  noise.
+- During training, the method's loss never labelled a positive target at the floor. In the last rounds, 20–30% of
   the near-zero rows of P2 and P3 (2–3% of all their rows) were fitted above the threshold. Only the effort term
-  pushes that residual effort down; on the states where the FD Nash does not mine, the fixed exp's absolute
-  error stays at 0.0004–0.0010.
+  pushes that residual effort down; on the states where the FD Nash does not mine, the absolute error stays at
+  0.0004–0.0010.
 
-### Result of the fix: ten players (η = 0.5, seed 0)
+**Ten players** (η = 0.5, constant start, value-only critic, seed 0):
 
-| | latent | exp, original loss | exp, fixed loss |
+| | latent | exp, original loss | exp, method's loss |
 |---|---|---|---|
 | CARA, held-out vs Nash: final (monitor average, rounds 31–40) | **0.123%** (0.160%) | 0.169% (0.196%) | 0.152% (0.188%) |
 | linear, held-out vs Nash: final (monitor average, rounds 31–40) | **0.101%** (0.132%) | 0.225% (0.238%) | 0.132% (**0.135%**) |
@@ -403,46 +529,34 @@ middle players (CARA P4, P5; linear P6; 4-player CRRA P2, P3).
 | effort of inactive players (CARA, linear) | exactly 0 | $10^{-4}$ | about $4\times10^{-8}$ |
 | training time: CARA / linear / CRRA | 3.6 / 7.3 / 6.3 h | 3.4 / 7.4 / 8.4 h | 3.4 / 5.1 / 8.7 h |
 
-- **Linear.** The gap is gone. Over the last ten rounds the fixed exp averages 0.135%, against 0.132% for latent;
-  the final 0.132% vs 0.101% is within that round-to-round range. Per player, the fixed exp is better on the
+- **Linear.** The gap is gone. Over the last ten rounds exp with the method's loss averages 0.135%, against 0.132%
+  for latent; the final 0.132% vs 0.101% is within that round-to-round range. Per player, it is better on the
   smallest active miner (P7 0.35% vs 1.38%) and worse on P1 (0.17% vs 0.06%).
-- **CARA.** The gap only narrows (0.152% vs 0.123%, original 0.169%). Per player (P1–P6), fixed exp 0.15 /
-  0.08 / 0.06 / 0.21 / 0.16 / 1.04% vs latent 0.15 / 0.04 / 0.07 / 0.04 / 0.12 / 0.88%; the largest differences
-  are P4 and P6. The fixed exp's P6 moves between rounds (previous round: 0.47%, against 0.86% for latent), so part
+- **CARA.** The gap only narrows (0.152% vs 0.123%, original 0.169%). Per player (P1–P6), exp with the method's loss
+  0.15 / 0.08 / 0.06 / 0.21 / 0.16 / 1.04% vs latent 0.15 / 0.04 / 0.07 / 0.04 / 0.12 / 0.88%; the largest
+  differences are P4 and P6. Its P6 moves between rounds (previous round: 0.47%, against 0.86% for latent), so part
   of the gap may be single-seed noise.
-- **CRRA.** The fixed exp agrees with latent, and no probe is significant.
-- **Inactive players.** With the fixed loss, inactive players ended near $4\times10^{-8}$. Below the threshold
+- **CRRA.** exp with the method's loss agrees with latent, and no probe is significant.
+- **Inactive players.** With the method's loss, inactive players ended near $4\times10^{-8}$. Below the threshold
   the label term no longer acts, and the effort term (target 0) keeps pushing effort down. The original loss
   anchored these states near $10^{-4}$ through the label. The value $4\times10^{-8}$ is a training outcome, not
   set by the loss; in practice it is zero, though not exact.
 
-Things the loss fix cannot change: exp has no exact zeros, and it is slower on CRRA (+52% on 4 players, +38% on
-10 players; on CARA and linear it was not slower).
+What the loss cannot change: exp has no exact zeros, and it is slower on CRRA (+52% on 4 players, +38% on 10
+players; on CARA and linear it was not slower).
 
 ![Latent vs exp](figures/fig8_exp_vs_latent.png)
 
 Per round on ten players: all three actors follow the exact-best-response iteration down to the noise floor. On
 CARA they stay together afterwards; on linear, over rounds 31–40, the original exp stays at 0.17–0.30% while latent
-and the fixed exp are at 0.09–0.19%.
+and exp with the method's loss are at 0.09–0.19%.
 
-## 5. Sobolev critic
+### 3.4 Critic: value-only and Sobolev variants
 
-### Method
+**First Sobolev runs: no gain, and CRRA much worse.** Physical coordinates for every model, score refreshes on
+2,048 games without validation, β = 0.025 (latent actor, constant start):
 
-The best response uses derivatives and jumps of the critic (§1), so we add derivative information to the critic
-fit. The critic's residual part is $R=(T-t)N$; its label is $Y-g$, the realized terminal cost $Y$ of the game minus
-the terminal cost $g=g_i(x_i)$ at the current state. The loss is MSE $+\,\beta S$ with
-$$S=\mathbb E\big[\,|\nabla R|^2 + 2\,(Y-g)\,(\Delta R+\nabla R\cdot s)\,\big],\qquad s=\nabla_x\log p_t(x).$$
-By integration by parts, with the exact score of the sampling law and vanishing boundary terms,
-$S=\mathbb E|\nabla R-\nabla h|^2-\mathbb E|\nabla h|^2$ with $h=\mathbb E[Y-g\mid t,x]$: over an unrestricted function
-class it has the same minimizer and adds gradient supervision. The score $s$ of the state distribution is learned
-per player by implicit score matching ($\mathbb E[\tfrac12|s|^2+\nabla\cdot s]$). It is refitted at the start of
-every best-response search and frozen during it (`finite_player_mining/sobolev.py`); since the actor moves during
-the search, the score lags slightly behind the current state law. β = 0.025.
-
-### Original results: no gain, and CRRA much worse
-
-| | value-only | Sobolev (original) |
+| | value-only | Sobolev (first runs) |
 |---|---|---|
 | 10-player CARA, held-out | 0.123% | 0.139% |
 | 10-player linear, held-out | 0.101% | 0.139% |
@@ -450,11 +564,12 @@ the search, the score lags slightly behind the current state law. β = 0.025.
 | 4-player CRRA, P4 absolute RMS | 0.0015 | **0.158** (P4 spends heavily where the FD Nash does not mine) |
 | time per round | — | +36–73% |
 
-### Diagnosis: two causes
+**Diagnosis: two causes.**
 
 **1. Heavy tails in physical wealth coordinates (CRRA).** The physical score is $(s_z-1)/x$ ($z=\log x$), and for
 $\gamma>1$ the terminal cost $g$ grows like $x^{1-\gamma}$ as $x\to0$. So the score and the label $Y-g$ both blow
-up at low wealth for the risk-averse players, and a few low-wealth states dominate the Sobolev term. In the 4-player CRRA game, under the initial profile:
+up at low wealth for the risk-averse players, and a few low-wealth states dominate the Sobolev term. In the 4-player
+CRRA game, under the initial profile:
 
 | Player (γ) | MSE term, sd | Sobolev integrand sd, physical | Sobolev integrand sd, log coordinates | share of the physical second moment from wealth < 0.05 |
 |---|---|---|---|---|
@@ -474,34 +589,26 @@ the 4-player CARA game, where the exact score is known. Relative error of the le
 
 | Score fit | Relative error |
 |---|---|
-| original: 2,048 games per refresh | **1.15** |
+| first runs: 2,048 games per refresh | **1.15** |
 | 8,192 games | 0.30 |
-| 8,192 games + validation on 2,048 independent games, keeping the best network | **0.12** |
+| 8,192 games + validation on 2,048 independent games, keeping the best network (the method) | **0.12** |
 | 8,192 games + validation split by time–state pairs | 1.08 (states from one game are strongly correlated) |
 
 The same drift is visible in the 10-player CRRA run (figure below).
 
 ![Score overfitting](figures/fig3_score_overfitting.png)
 
-### Fix
+The method's choices (§1.4) answer both: log-wealth coordinates for CRRA and validated score fits.
 
-- **Log-wealth coordinates for CRRA** (`--sobolev-coordinates log`). The same identity in $z=\log x$ (no $1/x$
-  factors):
-  $$S_z=\mathbb E\big[|\nabla_zR|^2+2(Y-g)(\Delta_zR+\nabla_zR\cdot s_z)\big].$$
-  Since $\partial_{z_j}R=x_j\,\partial_{x_j}R$, this weights gradient errors by $x_j^2$: the same minimizer over an
-  unrestricted function class, but a different norm, so the fitted network differs.
-- **Validated score fits** (`--score-validation-games 2048 --score-refresh-games 8192`). Every score fit uses
-  8,192 fresh games, checks the loss on 2,048 independent games every 50 steps, and keeps the best network.
+**With both choices, β = 0.025** (latent actor, constant start, seed 0):
 
-### Results after the fix (β = 0.025, seed 0)
-
-| | value-only | Sobolev, original | Sobolev, fixed |
+| | value-only | Sobolev, first runs | Sobolev, log coordinates (CRRA) and validated score |
 |---|---|---|---|
-| 4-player CRRA vs FD, players 1–3 | 3.61% | 5.72% | **3.42%** (log + validated score) |
+| 4-player CRRA vs FD, players 1–3 | 3.61% | 5.72% | **3.42%** |
 | 4-player CRRA, P4 absolute RMS | 0.0015 | 0.158 | 0.0017 |
-| 10-player CARA, held-out | 0.123% | 0.139% | **0.112%** (validated score) |
-| 10-player linear, held-out | 0.101% | 0.139% | **0.072%** (validated score) |
-| 10-player CRRA | — | P10's mean effort 29% below value-only | agrees with value-only (§2 table); no significant probes |
+| 10-player CARA, held-out | 0.123% | 0.139% | **0.112%** |
+| 10-player linear, held-out | 0.101% | 0.139% | **0.072%** |
+| 10-player CRRA | — | P10's mean effort 29% below value-only | agrees with value-only (§3.1 table); no significant probes |
 | time per round | 1× | 1.4–1.7× | 1.0–2.3× |
 
 ![Sobolev, four-player CRRA vs FD](figures/fig4_sobolev_fd.png)
@@ -511,14 +618,13 @@ Also measured on 4-player CRRA:
 - **validated score in physical coordinates:** 2.87% (P1 1.89% vs 2.96%), but P4 spends again (absolute RMS
   0.015).
 
-At β = 0.025 the fixed critic is no longer harmful, but its gains are within single-seed noise (0.2–0.4
+At β = 0.025 the Sobolev critic is no longer harmful, but its gains are within single-seed noise (0.2–0.4
 percentage points round to round).
 
-### Making it help: a stronger term, or the right coordinates per player (4-player CRRA vs FD)
-
-At β = 0.025 in log coordinates the Sobolev term is weak: its noise is only 1–9% of the MSE term's. Physical
-coordinates make it strong for P1 (whose tail is light, and where it helped) but break P4. We tried two remedies:
-- **a larger β in log coordinates;**
+**A larger weight, or per-player coordinates (4-player CRRA vs FD).** At β = 0.025 in log coordinates the Sobolev
+term is weak: its noise is only 1–9% of the MSE term's. Physical coordinates make it strong for P1 (whose tail is
+light, and where it helped) but break P4. Two remedies were run:
+- **a larger β in log coordinates** (the method uses β = 0.1);
 - **per-player coordinates** (package option `--sobolev-coordinates physical,physical,log,log`: player i's critic
   takes its whole Sobolev term, all state coordinates, in the coordinates chosen for player i).
 
@@ -550,7 +656,7 @@ All runs use validated score fits.
 - **P4 stays at the FD level** in every log or per-player variant, and no final probe is significant.
 - **Cost.** About 2× the time per round of value-only.
 
-### Ten players with a larger weight
+**Ten players with a larger weight.**
 
 | held-out vs Nash: final (monitor average, rounds 31–40) | value-only | β = 0.025 | β = 0.1 |
 |---|---|---|---|
@@ -559,12 +665,11 @@ All runs use validated score fits.
 
 CARA and linear wealth can be negative, so they use physical coordinates, and they have no heavy tails. Their
 errors are already at the ~0.1–0.2% noise floor, and β = 0.1 does not help (linear is slightly worse); β = 0.025
-stays the choice there.
+is the method's weight there.
 
-### Ten-player CRRA with a larger weight
-
-Log coordinates and validated score fits. There is no reference for ten-player CRRA, so the runs are compared
-with each other: mean effort of each player on the monitor states, averaged over rounds 31–40, and final probes.
+**Ten-player CRRA with a larger weight.** Log coordinates and validated score fits. There is no reference for
+ten-player CRRA, so the runs are compared with each other: mean effort of each player on the monitor states,
+averaged over rounds 31–40, and final probes.
 
 | | value-only | β = 0.025 | β = 0.1 |
 |---|---|---|---|
@@ -586,28 +691,29 @@ with each other: mean effort of each player on the monitor states, averaged over
   similar size (P3, −6.3e-4). P2's mean effort is within 0.7% of value-only. With one seed we cannot tell noise
   across ten probes from a small real error.
 
+### 3.5 Start: constant and perturbed
 
-## 6. Starting from a random policy
-
-Every run above starts from a constant policy: effort 0.32 per player with ten players and 0.8 with four (CARA,
+The runs of §3.1–3.4 start from a constant policy: effort 0.32 per player with ten players and 0.8 with four (CARA,
 linear), or a constant spending rate (CRRA), with the actor's last layer set to zero. With the exp actor the start
-can instead be a randomly initialized network (`--actor-init`):
+can be changed (`--actor-init`):
 
 | Start | Actor output at the start (log effort or log spending rate) |
 |---|---|
-| constant (default) | log of the constant start; last layer zero |
+| constant | log of the constant start; last layer zero |
 | perturbed | log of the constant start plus a random network output $N(t,x)$ (last layer at PyTorch's default initialization) |
-| random | $N(t,x)$ alone, with no offset |
+| random (the method) | $N(t,x)$ alone, with no offset |
 
 The random part is drawn from the seed. For seed 0 the per-player mean of $N$ lies between −1.5 and +1.6, so a
 perturbed start multiplies each player's constant start by about 0.2–5. The random start is far from equilibrium:
-in the ten-player games the players' mean initial efforts range from 0.32 to 3.50 (total about 11.8, against 3.2
+in the ten-player games the players' mean initial efforts range from 0.32 to 3.50 (total 11.75, against 3.2
 for the constant start and 3.3 for the CARA Nash), and the first-round error is 131–138%; for four-player CRRA it is
 341%.
 
+All these runs use a value-only critic and, except the latent column, the exp actor with the method's loss (§1.3).
+
 ![Random start](figures/fig12_random_start.png)
 
-**Ten players** (exp actor with the fixed loss, η = 0.5, 40 rounds, seed 0):
+**Ten players** (η = 0.5, 40 rounds, seed 0):
 
 | | CARA, constant start | CARA, random start | linear, constant start | linear, random start |
 |---|---|---|---|---|
@@ -647,8 +753,7 @@ Per player (held-out relative RMSE, final profile):
   constant start, and at round 40 its error is still higher.
 - **Linear: the outer iteration itself is slow.** The network run tracks the exact-best-response iteration started
   from the same mean efforts (dashed). That iteration is still at 0.11% at round 40 and stays below 0.1% from
-  round 41, so the delay comes from damped FP, not from learning; a few more rounds should close the gap (not yet
-  run).
+  round 41, so the delay comes from damped FP, not from learning; a few more rounds should close the gap.
 - **CARA: learning error.** The exact iteration from the random start is below 0.1% by round 19, so the remaining
   gap (0.28% vs 0.15%, mostly player 5) is learning error. It is comparable with the constant start's own
   round-to-round variation (0.12–0.39% over rounds 22–40); one seed cannot separate the two.
