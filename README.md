@@ -1,6 +1,6 @@
 # Finite-player mining games: damped fictitious play with neural best responses
 
-Approximate Nash equilibria of an N-player continuous-time mining game (a dynamic Tullock contest) with CARA,
+Approximate Nash equilibria of an N-player continuous-time mining game with CARA,
 risk-neutral (linear) and CRRA utilities, all computed with the same algorithm.
 
 **Method** ([§1](#1-method))
