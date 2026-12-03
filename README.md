@@ -1,8 +1,7 @@
 # Finite-player mining games: damped fictitious play with neural best responses
 
 Approximate Nash equilibria of an N-player continuous-time mining game (a dynamic Tullock contest) with CARA,
-risk-neutral (linear) and CRRA utilities, all computed with the same algorithm. The results are numerical (seed 0,
-Princeton Della); convergence of the full algorithm is not proved.
+risk-neutral (linear) and CRRA utilities, all computed with the same algorithm.
 
 **Method** ([§1](#1-method))
 
@@ -133,8 +132,6 @@ Linearization at the Nash point (CARA and linear, fixed active set):
 - Near the Nash point, best-response errors are amplified by $\eta/(1-\rho_\eta)=1/(1-\mu_{\max})\approx1.9$ for
   $\eta\le\eta^{\ast}$.
 
-This is a local calculation; it does not cover the feedback-policy algorithm or the basin of attraction.
-
 ### 1.6 Utilities and evaluation
 
 | | CARA, linear | CRRA |
@@ -175,7 +172,6 @@ Exponential actor from a random start, Sobolev critic with validated score fits,
   responses from the same mean start is below 0.1% by round 19, so the rest is learning error. Linear follows the
   exact iteration down to about 1% (round 33); that iteration is itself still at 0.11% at round 40. Four-player
   CRRA is still falling at round 40.
-- Ten-player CRRA has no reference; runs with other components agree on the large players (§3.1).
 
 ## 3. Reference runs
 
@@ -246,8 +242,6 @@ Same inner search (latent actor, value-only critic, constant start):
 - Alternating: the error shrinks by about 0.49 (CARA) and 0.57 (linear) per round, but players run one at a time.
 - On four-player CRRA the schemes end between 3.6% and 4.9%: there the learned best responses, not the outer
   iteration, limit the accuracy.
-
-The averaged, undamped and alternating runs come from earlier code versions (23b, 24b, 24a).
 
 **Damping factor** (solid: network; dashed: the same damped iteration with exact best responses):
 
