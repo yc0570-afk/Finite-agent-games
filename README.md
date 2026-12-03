@@ -36,7 +36,7 @@ Earlier choices for each component are kept as reference runs ([§3](#3-referenc
 | Utility | Terminal cost $g_i(x)$ | Initial wealth | Reference solution |
 |---|---|---|---|
 | CARA | $e^{-\gamma_i x}/\gamma_i$ | $N(1,0.5^2)$ | analytic Nash (constant efforts) |
-| linear | $-x$ | Gaussian | analytic Tullock Nash (constant efforts) |
+| linear | $-x$ | Gaussian | analytic Nash (constant efforts) |
 | CRRA | $\dfrac{1-x^{1-\gamma_i}}{1-\gamma_i}$ ($-\log x$ at $\gamma_i=1$) | lognormal (median 0.5, log-sd 0.75) | 4 players: FD Nash; 10 players: none |
 
 Ten players: costs evenly spaced in [0.2, 0.3], risk aversions evenly spaced (CARA 0.25–0.75, CRRA 0.5–2.0), costlier
