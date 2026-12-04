@@ -34,9 +34,10 @@ eigenvalue negative, along all active players moving together. The damped map ha
 at eta = 0.5. eta_k = 1/k instead of a constant would be classical fictitious play.
 
 Games (--players 4 or 10). Ten players: costs evenly spaced from 0.2 to 0.3, risk aversions over the
-four-player ranges (CARA 0.25-0.75, CRRA 0.5-2.0), every actor starting at effort 0.32 (total 3.2, as
-4 x 0.8). Actors: CARA and linear output effort (Euler drift); CRRA outputs a spending rate (exponential
-drift, so wealth stays positive); latent structure q = max(f, 0)^3 with exact zeros.
+four-player ranges (CARA 0.25-0.75, CRRA 0.2-0.8; CRRA was 0.5-2.0 before package 20261203a), every actor
+starting at effort 0.32 (total 3.2, as 4 x 0.8). Actors: CARA and linear output effort (Euler drift); CRRA
+outputs a spending rate (exponential drift, so wealth stays positive); latent structure q = max(f, 0)^3 with
+exact zeros.
 
 Evaluation. CARA and linear: the analytic Nash point (monitor states every round, 24000 held-out games at
 the end). CRRA with four players: the finite-difference Nash afterwards (scripts.fp_fd_compare). CRRA with
@@ -62,6 +63,23 @@ refresh simulates fresh games of that profile once and takes Adam steps on minib
 Gains, acceptance tests, final probes and evaluations do not use critics' Sobolev terms (probes: fresh value-only
 critics, the same yardstick for every beta). beta = 0 creates no score and gives the value-only runs of package
 20261126a bitwise.
+
+Package FiniteAgentGames-Clean-DampedFP-Paper-20261202b (Sobolev critics, CRRA). --sobolev-weighting cutoff|utility
+weights the gradient error of the physical residual Sobolev term by W = diag(w(x_j)): the cutoff weight
+1 / (1 + (c / x_j)^k) (--sobolev-cutoff c, --sobolev-cutoff-power k; defaults 0.5, 4) or the utility weight
+x_j^(2 gamma_j); the identity keeps its derivative term, div(W grad R) = sum_j (w_j R_jj + w_j' R_j), so the term
+stays unbiased with the exact score and has the same minimizer R = h. --sobolev-control-variate uses the critic's own
+residual R_bar (detached) as a control variate in any coordinates: (Y - g) -> (Y - g - R_bar) and
+-2 grad R_bar . W grad R added, which leaves the expectation unchanged (integration by parts). Defaults: the forms of
+package 20261202a, bitwise. Checkpoint version 12.
+
+Package FiniteAgentGames-Clean-DampedFP-Paper-20261202a. (1) --exp-loss poisson (exp actors): the actor fits the
+effort with the Poisson deviance (a - y - y log(a / y)) / s, the Bregman divergence of the exponential output: its
+gradient in the log output f is (a - y) / s, so it does not vanish near zero effort and needs no label term, label
+floor or near-zero rule (training.fit_actor). (2) --monitor-law initial: the monitor states of every model are
+simulated under the constant initial latent profile, as for CRRA, so no step of the algorithm uses the analytic
+Nash point (CARA, linear); it is used for evaluation only. With the defaults ('mixed', 'nash') runs are bitwise
+identical to package 20261130a. Checkpoint version 11.
 
 Actor initialization (--actor-init, package FiniteAgentGames-Clean-DampedFP-RandomInit-20261130a; exp actors
 only). The exp actor's log output is f = f0 + N(t, x): f0 a constant, N the network (its last layer linear2).
@@ -136,10 +154,13 @@ from .training import fit_critics, regression_data
 # 10: this package (actor_init). 9: package 20261129b (per-player Sobolev coordinates). 8: package 20261129a.
 # 7: package 20261128a. 6: package 20261126d (actor_form). 5: package 20261126b (score states). 4: package
 # 20261126a. 3: package 20261125a. 3-9 are readable by load_run_profiles, not resumable here.
-CHECKPOINT_VERSION = 10
-READABLE_CHECKPOINTS = (3, 4, 5, 6, 7, 8, 9, 10)
+CHECKPOINT_VERSION = 12
+READABLE_CHECKPOINTS = (3, 4, 5, 6, 7, 8, 9, 10, 11, 12)
 ACTOR_INITS = ('constant', 'perturbed', 'random')
 EXP_NEAR_ZERO = ('floor', 'one_sided')
+EXP_LOSSES = ('mixed', 'poisson')
+MONITOR_LAWS = ('nash', 'initial')
+SOBOLEV_WEIGHTINGS = ('none', 'cutoff', 'utility')
 SOBOLEV_COORDINATES = ('physical', 'log')
 
 
@@ -176,7 +197,15 @@ def coordinates_label(value):
 def _sobolev_form(config, player):
     """The residual Sobolev form of player `player` (0-based): 'residual_log' in log coordinates, else 'residual'."""
     coordinates = player_sobolev_coordinates(config.sobolev_coordinates, config.players)[player]
-    return 'residual_log' if coordinates == 'log' else 'residual'
+    form = 'residual_log' if coordinates == 'log' else 'residual'
+    # Package 20261202b modifiers (sobolev.parse_sobolev_form); none with the defaults (the forms of 20261202a).
+    if getattr(config, 'sobolev_weighting', 'none') == 'cutoff':
+        form += f'+cut:{config.sobolev_cutoff!r}:{config.sobolev_cutoff_power!r}'
+    elif getattr(config, 'sobolev_weighting', 'none') == 'utility':
+        form += '+utility'
+    if getattr(config, 'sobolev_control_variate', False):
+        form += '+cv'
+    return form
 MODELS = ('cara', 'linear', 'crra')
 ACTOR_FORMS = ('latent', 'exp')
 PLAYERS = (4, 10)
@@ -307,6 +336,24 @@ class FPConfig:
     # package 20261129b): f0 = log(constant start), last layer of N at zero. 'perturbed': the same f0, last layer
     # at PyTorch's default random initialization. 'random': last layer random and f0 = 0 (q = exp(N) near 1).
     actor_init: str = 'constant'
+    # Package 20261202a. exp_loss (exp actors only): 'mixed' (default, packages 20261126d-20261130a: effort term plus
+    # actor_latent_weight x label term, see exp_near_zero) or 'poisson': the Poisson deviance of the effort,
+    # (a - y - y log(a / y)) / s, the Bregman divergence of the exponential output (training.fit_actor), with no label
+    # term, label floor or near-zero rule. monitor_law: the law of the fixed monitor states used by the inner stopping
+    # rule and the per-round reports. 'nash' (default, as before): the analytic Nash law for CARA and linear, the
+    # constant initial latent profile for CRRA. 'initial': the constant initial latent profile for every model, so
+    # that no step of the algorithm uses the reference solution (CRRA: identical to 'nash').
+    exp_loss: str = 'mixed'
+    monitor_law: str = 'nash'
+    # Package 20261202b (Sobolev critics). sobolev_weighting (CRRA, physical coordinates only): 'none' (default,
+    # W = I), 'cutoff': W = diag(1 / (1 + (sobolev_cutoff / x_j)^sobolev_cutoff_power)), or 'utility':
+    # W = diag(x_j^(2 gamma_j));
+    # sobolev_control_variate: the critic's own residual (detached) as a control variate of the Sobolev term, any
+    # coordinates (sobolev.weighted_sobolev_integrand). Defaults: the forms of package 20261202a, bitwise.
+    sobolev_weighting: str = 'none'
+    sobolev_cutoff: float = .5
+    sobolev_cutoff_power: float = 4.
+    sobolev_control_variate: bool = False
 
     def __post_init__(self):
         if self.model not in MODELS:
@@ -364,6 +411,26 @@ class FPConfig:
         if self.actor_init != 'constant' and self.actor_form != 'exp':
             raise ValueError("actor_init 'perturbed' and 'random' apply to exp actors only (--actor exp)")
         object.__setattr__(self, 'exp_near_zero_effort', float(value))
+        if self.exp_loss not in EXP_LOSSES:
+            raise ValueError(f'exp_loss must be one of {EXP_LOSSES}')
+        if self.exp_loss == 'poisson' and self.actor_form != 'exp':
+            raise ValueError("exp_loss 'poisson' applies to exp actors only (--actor exp)")
+        if self.exp_loss == 'poisson' and self.exp_near_zero != 'floor':
+            raise ValueError("exp_loss 'poisson' has no label term: exp_near_zero must stay 'floor'")
+        if self.monitor_law not in MONITOR_LAWS:
+            raise ValueError(f'monitor_law must be one of {MONITOR_LAWS}')
+        if self.sobolev_weighting not in SOBOLEV_WEIGHTINGS:
+            raise ValueError(f'sobolev_weighting must be one of {SOBOLEV_WEIGHTINGS}')
+        for name in ('sobolev_cutoff', 'sobolev_cutoff_power'):
+            value = getattr(self, name)
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) \
+                    or value <= 0:
+                raise ValueError(f'{name} must be finite and positive')
+            object.__setattr__(self, name, float(value))
+        if self.sobolev_weighting != 'cutoff' and (self.sobolev_cutoff, self.sobolev_cutoff_power) != (.5, 4.):
+            raise ValueError("sobolev_cutoff and sobolev_cutoff_power apply to sobolev_weighting 'cutoff' only")
+        if not isinstance(self.sobolev_control_variate, bool):
+            raise ValueError('sobolev_control_variate must be True or False')
         beta = self.sobolev_beta
         if isinstance(beta, bool) or not isinstance(beta, (int, float)) or not math.isfinite(beta) or beta < 0:
             raise ValueError('sobolev_beta must be finite and nonnegative')
@@ -377,6 +444,16 @@ class FPConfig:
             raise ValueError("sobolev_coordinates 'log' needs positive wealth: the general CRRA model only")
         # One entry when every player has the same coordinates (the runs of package 20261129a), else one per player.
         object.__setattr__(self, 'sobolev_coordinates', parts[0] if len(set(parts)) == 1 else ','.join(parts))
+        if self.sobolev_weighting != 'none':
+            if self.sobolev_beta == 0:
+                raise ValueError('sobolev_weighting needs a Sobolev critic (sobolev_beta > 0)')
+            if self.model != 'crra':
+                raise ValueError('sobolev_weighting needs positive wealth: the general CRRA model only')
+            if set(parts) != {'physical'}:
+                raise ValueError("sobolev_weighting is a weight in physical coordinates: sobolev_coordinates must be "
+                                 "'physical'")
+        if self.sobolev_control_variate and self.sobolev_beta == 0:
+            raise ValueError('sobolev_control_variate needs a Sobolev critic (sobolev_beta > 0)')
         if isinstance(self.score_validation_games, bool) or not isinstance(self.score_validation_games, int) \
                 or self.score_validation_games < 0:
             raise ValueError('score_validation_games must be a nonnegative integer')
@@ -466,7 +543,8 @@ def round_config(config):
         br_damping=config.damping, br_exit_latent_margin=config.exit_margin,
         entry_epsilon=config.entry_epsilon,
         max_spending_rate=config.max_spending_rate if config.model == 'crra' else None,
-        actor_loss='mixed', actor_latent_weight=config.actor_latent_weight,
+        actor_loss='poisson' if config.exp_loss == 'poisson' else 'mixed',
+        actor_latent_weight=config.actor_latent_weight,
         actor_scale_floor=config.actor_scale_floor,
         actor_near_zero=None if config.exp_near_zero == 'floor' else config.exp_near_zero,
         actor_near_zero_effort=config.exp_near_zero_effort,
@@ -767,9 +845,9 @@ def ideal_simultaneous_reference(game, initial_efforts, rounds, entry, damping):
 
 @torch.no_grad()
 def monitor_states(game, config, rounds):
-    """Fixed monitor states, used by the inner stopping rule and the round summaries: simulated under the analytic
-    Nash law (CARA, linear) or the initial profile (CRRA)."""
-    nash = analytic_nash(game)
+    """Fixed monitor states. monitor_law 'nash' (default): the analytic Nash law (CARA, linear) or the initial
+    profile (CRRA). 'initial': the constant initial latent profile for every model (no reference solution)."""
+    nash = analytic_nash(game) if config.monitor_law == 'nash' else None
     law = ConstantPolicy(nash) if nash is not None else _profile(
         initial_actors(game, rounds, _init_seed(config.seed, 7)))
     paths = simulate(game, law, config.monitor_paths, config.steps, rng(_monitor_seed(config.seed)))
@@ -1707,13 +1785,19 @@ def actor_description(config):
     kind = 'spending-rate actor, exponential drift' if config.model == 'crra' else 'effort actor, Euler drift'
     if config.actor_form == 'latent':
         return f'{kind}; latent structure q = max(f, 0)^3 (exact zeros), start at initial action {config.initial_action:g}'
-    text = (f'{kind}; exponential output q = exp(min(f, log {config.exp_cap:g})) > 0 (never exactly zero), labels '
-            f'log(clip(q*, {config.exp_floor:g}, {config.exp_cap:g})), inactive at effort <= '
-            f'{config.inactive_threshold:g}, start at initial action {config.initial_action:g} (as the latent actors)')
+    if config.exp_loss == 'poisson':
+        text = (f'{kind}; exponential output q = exp(min(f, log {config.exp_cap:g})) > 0 (never exactly zero), effort '
+                'fitted with the Poisson deviance (a - y - y log(a / y)) / s (the Bregman divergence of the exponential '
+                f'output; no label term), inactive at effort <= {config.inactive_threshold:g}, start at initial action '
+                f'{config.initial_action:g} (as the latent actors)')
+    else:
+        text = (f'{kind}; exponential output q = exp(min(f, log {config.exp_cap:g})) > 0 (never exactly zero), labels '
+                f'log(clip(q*, {config.exp_floor:g}, {config.exp_cap:g})), inactive at effort <= '
+                f'{config.inactive_threshold:g}, start at initial action {config.initial_action:g} (as the latent actors)')
     if config.exp_near_zero == 'one_sided':
         text += (f'; one-sided near-zero label term: rows with effort target <= {config.exp_near_zero_effort:g} only '
                  f'penalise f above log(native quantity at effort {config.exp_near_zero_effort:g})')
-    if config.actor_latent_weight != .3:
+    if config.actor_latent_weight != .3 and config.exp_loss != 'poisson':
         text += f'; label-term weight {config.actor_latent_weight:g}'
     if config.actor_init == 'perturbed':
         text += ('; perturbed start: the constant start plus the last layer at PyTorch\'s default random '
@@ -1736,6 +1820,14 @@ def critic_loss_description(config):
     else:
         coordinates = ('in log-wealth coordinates (derivatives in z = log x, the log-coordinate score)'
                        if config.sobolev_coordinates == 'log' else 'in physical coordinates')
+    if config.sobolev_weighting == 'cutoff':
+        coordinates += (f' with the gradient error weighted by w(x_j) = 1 / (1 + ({config.sobolev_cutoff:g} / x_j)^'
+                        f'{config.sobolev_cutoff_power:g}) (and its derivative term)')
+    elif config.sobolev_weighting == 'utility':
+        coordinates += ' with the gradient error weighted by w(x_j) = x_j^(2 gamma_j) (and its derivative term)'
+    if config.sobolev_control_variate:
+        coordinates += (', with the control variate (Y - g - R_bar) and -2 grad R_bar . W grad R, R_bar the critic\'s '
+                        'own residual, detached (same expectation)')
     validation = (f'; every score fit keeps the network with the lowest score-matching loss on '
                   f'{config.score_validation_games} independent games ({config.score_validation_pairs} time-state '
                   f'pairs, checked every {config.score_validation_every} steps and before the first)'
@@ -1778,10 +1870,8 @@ def _report_base(game, config, mode, source, output):
                          f'{config.acceptance_reset_after} consecutive rejections'),
         critic_loss=critic_loss_description(config),
         players=game.n,
-        benchmark={'cara': 'analytic constant Nash (never a training target; its state law gives the monitor '
-                           'states)',
-                   'linear': 'analytic Tullock Nash (never a training target; its state law gives the monitor '
-                             'states)',
+        benchmark={'cara': 'analytic constant Nash (never a training target)',
+                   'linear': 'analytic Tullock Nash (never a training target)',
                    'crra': ('finite-difference Nash, compared afterwards with scripts.fp_fd_compare'
                             if game.n == 4 else 'none: no finite-difference reference exists for ten '
                             'players; exploitability estimates and final probes only')}[config.model],
@@ -2123,11 +2213,18 @@ def write_summary(report, output):
              + (f", label weight {config['actor_latent_weight']:g}" if config.get('actor_latent_weight', .3) != .3 else '')
              + (', one-sided near-zero' if config.get('exp_near_zero', 'floor') == 'one_sided' else '')
              + (f", {config['actor_init']} start" if config.get('actor_init', 'constant') != 'constant' else '')
+             + (', Poisson actor loss' if config.get('exp_loss', 'mixed') == 'poisson' else '')
+             + (', initial-law monitor states' if config.get('monitor_law', 'nash') == 'initial' else '')
              + (f', Sobolev critic beta = {beta:g}' if beta else '')
              + (', log coordinates' if beta and config.get('sobolev_coordinates') == 'log' else '')
              + (f", coordinates {coordinates_label(config.get('sobolev_coordinates'))}"
                 if beta and coordinates_label(config.get('sobolev_coordinates', 'physical')) else '')
-             + (', validated score' if beta and config.get('score_validation_games') else '') + ')', '',
+             + (', validated score' if beta and config.get('score_validation_games') else '')
+             + (f", cutoff weight c = {config.get('sobolev_cutoff', .5):g}, "
+                f"k = {config.get('sobolev_cutoff_power', 4.):g}"
+                if beta and config.get('sobolev_weighting', 'none') == 'cutoff' else '')
+             + (', utility weight' if beta and config.get('sobolev_weighting', 'none') == 'utility' else '')
+             + (', control variate' if beta and config.get('sobolev_control_variate', False) else '') + ')', '',
              f"Mode **{report['mode']}**, seed {config['seed']}, status **{report['status']}**, "
              f"{report.get('completed_rounds', len(history))} completed rounds of {config['outer_iterations']}.",
              '', report['scope'], '',
@@ -2230,7 +2327,7 @@ def save_figure(report, output):
         if all(r in ideal for r in rounds):
             axes[2].semilogy(rounds, [max(100 * ideal[r]['relative_rmse'], 1e-6) for r in rounds], '--',
                              label='ideal damped scheme (exact BRs, floor 1e-6 %)')
-        axes[2].set(xlabel='round', ylabel='aggregate relative RMSE vs Nash (%)', title='Accuracy on Nash-law monitor states')
+        axes[2].set(xlabel='round', ylabel='aggregate relative RMSE vs Nash (%)', title='Accuracy on monitor states (' + ('initial-profile' if report['config'].get('monitor_law', 'nash') == 'initial' else 'Nash') + ' law)')
     else:
         for p in range(n):
             axes[2].semilogy(rounds, [100 * max(row['turns'][p]['policy_change'], 1e-12) for row in history], '.-',
@@ -2296,6 +2393,20 @@ def parse_args(argv=None):
                         help="exp actors: 'floor' (default, as package 20261126d) or 'one_sided' near-zero label term")
     parser.add_argument('--exp-near-zero-effort', type=float, default=None,
                         help='effort tolerance of the one-sided near-zero rows (default 1e-3)')
+    parser.add_argument('--sobolev-weighting', choices=SOBOLEV_WEIGHTINGS, default='none',
+                        help="CRRA, physical coordinates: weight of the Sobolev gradient error: 'none' (default), "
+                             "'cutoff' (1 / (1 + (c / x)^k)) or 'utility' (x^(2 gamma))")
+    parser.add_argument('--sobolev-cutoff', type=float, default=None, help='c of the cutoff weight (default 0.5)')
+    parser.add_argument('--sobolev-cutoff-power', type=float, default=None,
+                        help='k of the cutoff weight (default 4)')
+    parser.add_argument('--sobolev-control-variate', action='store_true',
+                        help="control variate of the Sobolev term: the critic's own residual (detached)")
+    parser.add_argument('--exp-loss', choices=EXP_LOSSES, default='mixed',
+                        help="exp actors: 'mixed' (default, as package 20261130a) or 'poisson' (Poisson deviance of "
+                             "the effort, no label term)")
+    parser.add_argument('--monitor-law', choices=MONITOR_LAWS, default='nash',
+                        help="law of the monitor states: 'nash' (default, as package 20261130a: analytic Nash law for "
+                             "CARA and linear) or 'initial' (the constant initial profile for every model)")
     parser.add_argument('--actor-init', choices=ACTOR_INITS, default='constant',
                         help="exp actors: 'constant' start (default, as package 20261129b), 'perturbed' (constant "
                              "start plus a random last layer) or 'random' (random last layer, no constant)")
@@ -2317,6 +2428,18 @@ def main(argv=None):
         fields['exp_near_zero_effort'] = args.exp_near_zero_effort
     if args.actor_init != 'constant':
         fields['actor_init'] = args.actor_init
+    if args.exp_loss != 'mixed':
+        fields['exp_loss'] = args.exp_loss
+    if args.monitor_law != 'nash':
+        fields['monitor_law'] = args.monitor_law
+    if args.sobolev_weighting != 'none':
+        fields['sobolev_weighting'] = args.sobolev_weighting
+    if args.sobolev_cutoff is not None:
+        fields['sobolev_cutoff'] = args.sobolev_cutoff
+    if args.sobolev_cutoff_power is not None:
+        fields['sobolev_cutoff_power'] = args.sobolev_cutoff_power
+    if args.sobolev_control_variate:
+        fields['sobolev_control_variate'] = True
     if args.mixture_prune is not None:
         fields['mixture_prune'] = args.mixture_prune
     config = (FPConfig(model=args.model, players=args.players, **fields) if args.mode == 'formal'

@@ -2,7 +2,9 @@
 # Usage: bash della/submit_damped.sh MODEL PLAYERS ETA ROUNDS /absolute/OUTPUT [SEED] [--actor exp] [--sobolev-beta BETA]
 #            [--sobolev-coordinates log|C1,C2,...] [--score-validation-games N] [--score-refresh-games N]
 #            [--actor-latent-weight W] [--exp-near-zero one_sided] [--exp-near-zero-effort E]
-#            [--actor-init constant|perturbed|random] [--resume]
+#            [--actor-init constant|perturbed|random] [--exp-loss mixed|poisson] [--monitor-law nash|initial]
+#            [--sobolev-weighting none|cutoff|utility] [--sobolev-cutoff C] [--sobolev-cutoff-power K]
+#            [--sobolev-control-variate] [--resume]
 #   MODEL   cara | linear | crra
 #   PLAYERS 4 | 10            (one worker process per player, 1 thread each: PLAYERS CPUs)
 #   ETA     outer damping in (0, 1), e.g. 0.5
@@ -20,6 +22,15 @@
 #   --exp-near-zero-effort E       effort tolerance of the near-zero rows (default 0.001)
 #   --actor-init perturbed|random  exp actors: start = constant + random last layer, or random last layer and no
 #                                  constant (default constant, as package 20261129b); drawn from SEED
+#   --exp-loss poisson             exp actors: Poisson deviance of the effort, no label term (default mixed, as 20261130a)
+#   --monitor-law initial          monitor states from the constant initial profile for every model (default nash:
+#                                  the analytic Nash law for CARA and linear, as 20261130a)
+#   --sobolev-weighting cutoff|utility   CRRA, physical coordinates, beta > 0: weight w(x_j) on the gradient error of
+#                                  the Sobolev term: cutoff 1 / (1 + (C / x_j)^K) or utility x_j^(2 gamma_j)
+#                                  (default none, as 20261202a)
+#   --sobolev-cutoff C --sobolev-cutoff-power K   the cutoff weight (defaults 0.5 and 4; with cutoff only)
+#   --sobolev-control-variate      beta > 0: the critic's own residual (detached) as a control variate of the
+#                                  Sobolev term, physical or log coordinates (default off)
 # Examples:
 #   bash della/submit_damped.sh cara 10 0.5 40 /scratch/gpfs/SIRCAR/yc0570/FiniteAgentGame/fpd10_cara_eta05_exp_seed0_v1 0 --actor exp
 #   bash della/submit_damped.sh cara 10 0.5 40 /scratch/gpfs/SIRCAR/yc0570/FiniteAgentGame/fpd10_cara_eta05_exp_seed0_v1 0 --actor exp --resume
@@ -27,24 +38,32 @@
 #   bash della/submit_damped.sh crra 4 0.5 40 /scratch/gpfs/SIRCAR/yc0570/FiniteAgentGame/fpd4_crra_eta05_expfix_seed0_v1 0 --actor exp --actor-latent-weight 0.03 --exp-near-zero one_sided
 #   bash della/submit_damped.sh crra 4 0.5 40 /scratch/gpfs/SIRCAR/yc0570/FiniteAgentGame/fpd4_crra_eta05_sobmix3_seed0_v1 0 --sobolev-beta 0.025 --sobolev-coordinates physical,physical,physical,log --score-validation-games 2048 --score-refresh-games 8192
 #   bash della/submit_damped.sh crra 4 0.5 40 /scratch/gpfs/SIRCAR/yc0570/FiniteAgentGame/fpd4_crra_eta05_expfix_random_seed0_v1 0 --actor exp --actor-latent-weight 0.03 --exp-near-zero one_sided --actor-init random
+#   bash della/submit_damped.sh cara 10 0.5 60 /scratch/gpfs/SIRCAR/yc0570/FiniteAgentGame/fpp10_cara_seed0_v1 0 --actor exp --exp-loss poisson --actor-init random --sobolev-beta 0.1 --score-validation-games 2048 --score-refresh-games 8192 --monitor-law initial
+#   bash della/submit_damped.sh crra 4 0.5 60 /scratch/gpfs/SIRCAR/yc0570/FiniteAgentGame/fpp4_crra_eta05_cut05k4_seed0_v1 0 --actor exp --exp-loss poisson --actor-init random --sobolev-beta 0.1 --score-validation-games 2048 --score-refresh-games 8192 --monitor-law initial --sobolev-weighting cutoff --sobolev-cutoff 0.5 --sobolev-cutoff-power 4
 # A run pauses cleanly after 11 hours (log: "Paused ... resubmit with --resume"); resubmit the SAME command
-# with --resume (the same --actor, --sobolev-beta, score, actor-loss and --actor-init options: other values are refused). The script refuses a second job
+# with --resume (the same --actor, --sobolev-beta, score, weighting, actor-loss and --actor-init options: other values are refused). The script refuses a second job
 # for an output that already has one queued or running.
 set -euo pipefail
-usage() { sed -n '2,32p' "$0" >&2; exit 2; }
+usage() { sed -n '2,45p' "$0" >&2; exit 2; }
 [[ $# -ge 5 ]] || usage
 model=$1 players=$2 eta=$3 rounds=$4 output=$5
 shift 5
 seed=0
 if [[ $# -gt 0 && $1 != --* ]]; then seed=$1; shift; fi
 beta=0 actor=latent resume='' coordinates=physical validation=0 refresh=2048 auxweight=0.3 nearzero=floor nzeffort=0.001
-actorinit=constant
+actorinit=constant exploss=mixed monitorlaw=nash weighting=none cutoff=0.5 cpower=4 cv=no
 while [[ $# -gt 0 ]]; do
     case $1 in
         --actor-latent-weight) [[ $# -ge 2 ]] || usage; auxweight=$2; shift 2 ;;
         --exp-near-zero) [[ $# -ge 2 ]] || usage; nearzero=$2; shift 2 ;;
         --exp-near-zero-effort) [[ $# -ge 2 ]] || usage; nzeffort=$2; shift 2 ;;
         --actor-init) [[ $# -ge 2 ]] || usage; actorinit=$2; shift 2 ;;
+        --exp-loss) [[ $# -ge 2 ]] || usage; exploss=$2; shift 2 ;;
+        --monitor-law) [[ $# -ge 2 ]] || usage; monitorlaw=$2; shift 2 ;;
+        --sobolev-weighting) [[ $# -ge 2 ]] || usage; weighting=$2; shift 2 ;;
+        --sobolev-cutoff) [[ $# -ge 2 ]] || usage; cutoff=$2; shift 2 ;;
+        --sobolev-cutoff-power) [[ $# -ge 2 ]] || usage; cpower=$2; shift 2 ;;
+        --sobolev-control-variate) cv=yes; shift ;;
         --sobolev-beta) [[ $# -ge 2 ]] || usage; beta=$2; shift 2 ;;
         --sobolev-coordinates) [[ $# -ge 2 ]] || usage; coordinates=$2; shift 2 ;;
         --score-validation-games) [[ $# -ge 2 ]] || usage; validation=$2; shift 2 ;;
@@ -57,11 +76,12 @@ done
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
 
 # Preflight only: never creates or modifies the output directory.
-read -r output tag < <(python3 - "$model" "$players" "$eta" "$rounds" "$output" "$seed" "$resume" "$root" "$beta" "$actor" "$coordinates" "$validation" "$refresh" "$auxweight" "$nearzero" "$nzeffort" "$actorinit" <<'PY'
+read -r output tag < <(python3 - "$model" "$players" "$eta" "$rounds" "$output" "$seed" "$resume" "$root" "$beta" "$actor" "$coordinates" "$validation" "$refresh" "$auxweight" "$nearzero" "$nzeffort" "$actorinit" "$exploss" "$monitorlaw" "$weighting" "$cutoff" "$cpower" "$cv" <<'PY'
 import hashlib, math, sys
 from pathlib import Path
-model, players, eta, rounds, raw_output, seed, resume, raw_root, beta, actor, coordinates, validation, refresh, auxweight, nearzero, nzeffort, actorinit = sys.argv[1:]
-for name, text in (('--actor-latent-weight', auxweight), ('--exp-near-zero-effort', nzeffort)):
+model, players, eta, rounds, raw_output, seed, resume, raw_root, beta, actor, coordinates, validation, refresh, auxweight, nearzero, nzeffort, actorinit, exploss, monitorlaw, weighting, cutoff, cpower, cv = sys.argv[1:]
+for name, text in (('--actor-latent-weight', auxweight), ('--exp-near-zero-effort', nzeffort),
+                   ('--sobolev-cutoff', cutoff), ('--sobolev-cutoff-power', cpower)):
     try:
         value = float(text)
     except ValueError:
@@ -78,6 +98,18 @@ if actorinit not in ('constant', 'perturbed', 'random'):
     raise SystemExit('--actor-init must be constant, perturbed or random')
 if actorinit != 'constant' and actor != 'exp':
     raise SystemExit('--actor-init perturbed or random needs --actor exp')
+if exploss not in ('mixed', 'poisson'):
+    raise SystemExit('--exp-loss must be mixed or poisson')
+if exploss == 'poisson' and actor != 'exp':
+    raise SystemExit('--exp-loss poisson needs --actor exp')
+if exploss == 'poisson' and nearzero != 'floor':
+    raise SystemExit('--exp-loss poisson has no label term: do not combine it with --exp-near-zero one_sided')
+if monitorlaw not in ('nash', 'initial'):
+    raise SystemExit('--monitor-law must be nash or initial')
+if weighting not in ('none', 'cutoff', 'utility'):
+    raise SystemExit('--sobolev-weighting must be none, cutoff or utility')
+if weighting != 'cutoff' and (float(cutoff), float(cpower)) != (0.5, 4.0):
+    raise SystemExit('--sobolev-cutoff and --sobolev-cutoff-power need --sobolev-weighting cutoff')
 if not validation.isdigit() or int(validation) > 10**6:
     raise SystemExit('--score-validation-games must be an integer from 0 through 1000000')
 if not refresh.isdigit() or not 1 <= int(refresh) <= 10**6:
@@ -93,6 +125,8 @@ if len(parts) not in (1, int(players)):
     raise SystemExit(f'--sobolev-coordinates needs one entry or one entry per player ({players})')
 if 'log' in parts and model != 'crra':
     raise SystemExit('--sobolev-coordinates log is for the CRRA model only')
+if weighting != 'none' and (model != 'crra' or set(parts) != {'physical'}):
+    raise SystemExit('--sobolev-weighting is for the CRRA model in physical coordinates only')
 try:
     value = float(eta)
 except ValueError:
@@ -109,6 +143,8 @@ except ValueError:
     raise SystemExit('--sobolev-beta must be a number >= 0')
 if not (math.isfinite(weight) and weight >= 0):
     raise SystemExit('--sobolev-beta must be a number >= 0')
+if (weighting != 'none' or cv == 'yes') and weight == 0:
+    raise SystemExit('--sobolev-weighting and --sobolev-control-variate need --sobolev-beta > 0')
 output = Path(raw_output).expanduser()
 if not output.is_absolute():
     raise SystemExit('Use an absolute output path outside the code folder')
@@ -132,10 +168,10 @@ fi
 cpus=$players
 memory=$(( players >= 10 ? 20 : 12 ))
 echo "Code: $root"
-echo "Output: $output | model $model | players $players | eta $eta | rounds $rounds | seed $seed | actor $actor | Sobolev beta $beta | coordinates $coordinates | score validation games $validation | score refresh games $refresh | actor label weight $auxweight | exp near-zero $nearzero ($nzeffort) | actor init $actorinit | resume ${resume:-no}"
+echo "Output: $output | model $model | players $players | eta $eta | rounds $rounds | seed $seed | actor $actor | Sobolev beta $beta | coordinates $coordinates | score validation games $validation | score refresh games $refresh | actor label weight $auxweight | exp near-zero $nearzero ($nzeffort) | actor init $actorinit | exp loss $exploss | monitor law $monitorlaw | Sobolev weighting $weighting (cutoff $cutoff, power $cpower) | control variate $cv | resume ${resume:-no}"
 echo "Job name $name | $cpus CPUs ($players workers x 1 thread), ${memory}G memory, 12 h limit (pauses at 11 h)"
 mkdir -p "$root/logs"
-args=("$model" "$players" "$eta" "$rounds" "$output" "$seed" "$beta" "$actor" "$coordinates" "$validation" "$refresh" "$auxweight" "$nearzero" "$nzeffort" "$actorinit")
+args=("$model" "$players" "$eta" "$rounds" "$output" "$seed" "$beta" "$actor" "$coordinates" "$validation" "$refresh" "$auxweight" "$nearzero" "$nzeffort" "$actorinit" "$exploss" "$monitorlaw" "$weighting" "$cutoff" "$cpower" "$cv")
 [[ -z $resume ]] || args+=("$resume")
 sbatch --job-name="$name" --chdir="$root" --output="$root/logs/fpd-%j.out" --cpus-per-task="$cpus" \
     --mem="${memory}G" "$root/della/damped.slurm" "${args[@]}"

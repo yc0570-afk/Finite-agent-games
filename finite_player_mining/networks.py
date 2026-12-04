@@ -368,6 +368,10 @@ class ExpEffortActor(_PositiveExpActor):
     def latent_to_action(self, latent, x):
         return self.native(latent)
 
+    def log_action(self, latent, x):
+        """log of latent_to_action, computed without exp (the Poisson actor loss)."""
+        return latent.clamp_max(self.log_cap)
+
     def _native_of_effort(self, effort, x):
         return effort
 
@@ -396,6 +400,10 @@ class ExpRateActor(_PositiveExpActor):
 
     def latent_to_action(self, latent, x):
         return self.native(latent) * x[..., self.player:self.player + 1] / self.cost
+
+    def log_action(self, latent, x):
+        """log of latent_to_action, computed without exp (the Poisson actor loss)."""
+        return latent.clamp_max(self.log_cap) + x[..., self.player:self.player + 1].log() - math.log(self.cost)
 
     def _native_of_effort(self, effort, x):
         return self.cost * effort / x[..., self.player:self.player + 1]

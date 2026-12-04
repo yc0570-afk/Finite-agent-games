@@ -1,15 +1,18 @@
 #!/usr/bin/env bash
 # Usage: bash della/submit_fp_fd_compare.sh /absolute/NEW_OUTPUT RUN [RUN ...]
-#   Compares four-player CRRA damped runs (absolute paths of their output folders; runs of this package or
-#   damped runs of package 20261125a) with the FD reference below, on the saved query states.
+#   Compares four-player CRRA damped runs of this package (absolute paths of their output folders) with the
+#   FD reference of the game of this package (risk aversions 0.2, 0.4, 0.6, 0.8; low-wealth penalty M = 10
+#   below L = 0.2) on its saved query states (initial law lognormal with mean 1 and sd 0.5).
 # Example:
-#   bash della/submit_fp_fd_compare.sh /scratch/gpfs/SIRCAR/yc0570/FiniteAgentGame/fp_fd_compare_crra_damped_v2 /scratch/gpfs/SIRCAR/yc0570/FiniteAgentGame/fpdamp4_crra_eta05_seed0_v1
+#   bash della/submit_fp_fd_compare.sh /scratch/gpfs/SIRCAR/yc0570/FiniteAgentGame/fp_fd_compare_crra_g0208_m1s05_pen10_v1 /scratch/gpfs/SIRCAR/yc0570/FiniteAgentGame/fpg4_crra_pen10_eta05_mixed_phys_seed0_v1
 # Read-only on the FD runs and the fictitious-play runs; writes report.json and report.md to OUTPUT.
+# Runs without the penalty are compared with their FD only by package 20261203b (the games differ).
 set -euo pipefail
 FD_ROOT=/scratch/gpfs/SIRCAR/yc0570/FiniteAgentGame
-FD_RUNS=("$FD_ROOT/fd_general_4p_p31_m64_v1" "$FD_ROOT/fd_general_4p_p41_m64_v1" "$FD_ROOT/fd_general_4p_p61_m128_v1")
-QUERY_STATES=$FD_ROOT/fd_query_states_p61.pt
-usage() { sed -n '2,7p' "$0" >&2; exit 2; }
+FD_RUNS=("$FD_ROOT/fd_general_4p_g0208_pen10_p31_m64_v1" "$FD_ROOT/fd_general_4p_g0208_pen10_p41_m64_v1"
+         "$FD_ROOT/fd_general_4p_g0208_pen10_p61_m128_v1")
+QUERY_STATES=$FD_ROOT/fd_query_states_g0208_m1s05_pen10_p61.pt
+usage() { sed -n '2,9p' "$0" >&2; exit 2; }
 [[ $# -ge 2 ]] || usage
 output=$1
 shift
@@ -30,7 +33,7 @@ if output == root or root in output.parents or output in root.parents:
 if output.exists() and any(output.iterdir()):
     raise SystemExit('The comparison needs an empty or new output folder')
 if not Path(query).is_file():
-    raise SystemExit(f'Query states not found: {query}')
+    raise SystemExit(f'Query states not found: {query} (make them with della/submit_query_states.sh)')
 for path in fd_runs:
     if not (Path(path) / 'summary.json').is_file():
         raise SystemExit(f'FD run not found or not complete: {path}')

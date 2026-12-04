@@ -1,7 +1,14 @@
 """Compare damped fictitious-play runs of the four-player general CRRA game with the FD reference.
 
 Run where the data are (Della scratch); nothing is trained or changed. The query states must already exist
-(fd_query_states_p61.pt, 64000 states at t = k/16), so every comparison uses exactly the same states.
+(made once per FD reference by scripts.make_query_states: 64000 states at t = k/16), so every comparison
+uses exactly the same states. Package 20261203a: the general CRRA game has risk aversions 0.2, 0.4, 0.6, 0.8;
+the FD runs and the query states must be of that game (the query-state file records its game, and files
+without that record, such as fd_query_states_p61.pt of the old game, are refused). Package 20261203b: the
+initial law is lognormal with mean 1 and sd 0.5; the FD runs do not depend on it (FD runs of 20261203a are
+used as they are), the query states do, and query states of another initial law are refused. Package
+20261204a: the terminal utility has the low-wealth penalty M ((L - x)_+ / L)^4 (M = 10, L = 0.2); FD runs, query
+states and fictitious-play runs without it (or with another M, L) are refused, as another game.
 
 For each run (this package, or a damped run of package 20261125a) these policies are evaluated:
   simultaneous_final               the damped mixture profile after the last round (the output)
@@ -11,16 +18,18 @@ and, in a separate table, the mixture profile after every completed round. A las
 splits the error of the final mixture by player, by the player's own wealth and by whether the FD effort of that
 player is above 1e-3 (FD participation) at the state.
 Errors per player: RMS(a - a_FD) and RMS(a - a_FD) / RMS(a_FD); "all" pools the four players, "1-3" pools
-players 1-3 (player 4 barely mines in the FD equilibrium, so read its absolute RMS).
+players 1-3 (in the old game player 4 barely mined in the FD equilibrium; check the FD action RMS line of
+the report before reading a player's relative error, and read the absolute RMS of a player that barely mines).
 
 Usage (from the CRRA directory):
   python -m scripts.fp_fd_compare --output OUT --fd FD_COARSE FD_MID FD_FINEST \
-      --runs RUN [RUN ...] --query-states /path/fd_query_states_p61.pt
+      --runs RUN [RUN ...] --query-states /path/fd_query_states_g0208_m1s05_pen10_p61.pt
 """
 from __future__ import annotations
 
 import argparse
 import json
+import math
 from pathlib import Path
 import re
 import time
@@ -30,6 +39,7 @@ import torch
 from finite_player_mining.fictitious_play import coordinates_label, load_run_profiles
 from finite_player_mining.model import GameConfig
 from scripts.fd_reference import DT, QUERY, errors, fd_actions, forget, load_fd, same_game
+from scripts.make_query_states import game_record
 
 EVERY_ROUND = re.compile(r'simultaneous_round_\d+')
 
@@ -88,6 +98,15 @@ def main(argv=None):
     if not same_game(finest.game, general):
         raise ValueError('The finest FD run is not the four-player general CRRA game')
     saved = torch.load(args.query_states, weights_only=True)
+    if saved.get('game') != game_record(finest.game):
+        raise ValueError(f'{args.query_states}: query states of another game (or made before package 20261203a, '
+                         'which recorded no game); make them from this FD reference with scripts.make_query_states')
+    law = saved.get('initial') or {}
+    if not (math.isclose(law.get('median', -1.), math.exp(general.initial_mean), rel_tol=1e-12)
+            and math.isclose(law.get('log_std', -1.), general.initial_std, rel_tol=1e-12)):
+        raise ValueError(f'{args.query_states}: query states of another initial law ({law}); this package simulates '
+                         f'median {math.exp(general.initial_mean):.6g}, log-sd {general.initial_std:.6g} '
+                         '(package 20261203b: mean 1, sd 0.5); make them with scripts.make_query_states of this package')
     states = {k: saved['states'][k] for k in range(QUERY)}
     paths = int(states[0].shape[0])
     x_all = torch.cat([states[k] for k in range(QUERY)])
@@ -127,7 +146,12 @@ def main(argv=None):
                     score_validation_games=config.score_validation_games,
                     actor_latent_weight=config.actor_latent_weight, exp_near_zero=config.exp_near_zero,
                     exp_near_zero_effort=config.exp_near_zero_effort,
-                    actor_init=getattr(config, 'actor_init', 'constant'), policies=[])
+                    actor_init=getattr(config, 'actor_init', 'constant'),
+                    exp_loss=getattr(config, 'exp_loss', 'mixed'),
+                    sobolev_weighting=getattr(config, 'sobolev_weighting', 'none'),
+                    sobolev_cutoff=getattr(config, 'sobolev_cutoff', .5),
+                    sobolev_cutoff_power=getattr(config, 'sobolev_cutoff_power', 4.),
+                    sobolev_control_variate=getattr(config, 'sobolev_control_variate', False), policies=[])
         for name, profile in profiles.items():
             a = evaluate(profile, t_all, x_all)
             if EVERY_ROUND.fullmatch(name):
@@ -157,9 +181,10 @@ def write_report(report, output):
     lines = ['# Damped fictitious play (general CRRA) against the four-player FD reference', '',
              f"Finest FD run: `{report['finest']}`. Query states: `{report['query_states']}` "
              f"({report['states']} states, {report['low_states']} with some wealth below 0.05), the same states "
-             'as every earlier FD comparison.', '',
-             'Relative error = RMS(a - a_FD) / RMS(a_FD) per player; "all" pools the four players. Player 4 '
-             'barely mines in the FD equilibrium, so read its absolute RMS.', '',
+             'for every comparison with this FD reference.', '',
+             'Relative error = RMS(a - a_FD) / RMS(a_FD) per player; "all" pools the four players, "1-3" players '
+             '1-3. For a player that barely mines in the FD equilibrium (see the FD action RMS line below), read '
+             'its absolute RMS.', '',
              '## FD self-convergence (difference to the finest run)', '',
              '| FD run | points | steps | action rel. error (players 1-4) | all |', '|---|---:|---:|---|---:|']
     for path, row in report['fd_convergence'].items():
@@ -185,7 +210,13 @@ def write_report(report, output):
                 ', validated score' if rows.get('sobolev_beta') and rows.get('score_validation_games') else '') + (
                 f", label weight {rows['actor_latent_weight']:g}" if rows.get('actor_latent_weight', .3) != .3 else '') + (
                 ', one-sided near-zero' if rows.get('exp_near_zero', 'floor') == 'one_sided' else '') + (
-                f", {rows['actor_init']} start" if rows.get('actor_init', 'constant') != 'constant' else '')
+                f", {rows['actor_init']} start" if rows.get('actor_init', 'constant') != 'constant' else '') + (
+                ', Poisson actor loss' if rows.get('exp_loss', 'mixed') == 'poisson' else '') + (
+                f", cutoff weight c {rows.get('sobolev_cutoff', .5):g} k {rows.get('sobolev_cutoff_power', 4.):g}"
+                if rows.get('sobolev_beta') and rows.get('sobolev_weighting', 'none') == 'cutoff' else '') + (
+                ', utility weight' if rows.get('sobolev_beta') and rows.get('sobolev_weighting', 'none') == 'utility'
+                else '') + (
+                ', control variate' if rows.get('sobolev_beta') and rows.get('sobolev_control_variate') else '')
             lines.append(f"| `{Path(run).name}` (eta {rows['outer_damping']:g}{critic}, {rows['completed_rounds']} rounds, "
                          f"{rows['status']}) | {name} | {rel} | {_pct(row['actions']['pooled_relative'])} | "
                          f"{_pct(row['actions'].get('pooled_relative_players_1_3'))} | {absolute} | "

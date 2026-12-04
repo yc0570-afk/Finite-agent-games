@@ -3,7 +3,8 @@
 Model (N players, horizon T): between blocks dX_i = -c_i a_i dt; a block arrives at
 total rate K whenever the total effort A = sum_j a_j > 0, and player j wins it with
 probability a_j / A, which raises X_j by r. The cost of player i is g_i(X_i(T)) with
-the CRRA cost g(x) = -(x^(1-gamma) - 1)/(1 - gamma) (-log x for gamma = 1).
+the CRRA cost g(x) = -(x^(1-gamma) - 1)/(1 - gamma) (-log x for gamma = 1), plus, from package
+20261204a, the low-wealth penalty M ((L - x)_+ / L)^4 (M = ruin_penalty, L = ruin_threshold; 0 = none).
 
 Coordinates: z_i = log x_i on a common uniform grid, so very small positive wealth is
 resolved and wealth on the grid is always positive. With the spending rate
@@ -41,7 +42,10 @@ zero wealth is never reached). Own coordinate below z_min for gamma < 1 ("absorb
 g(0) is finite, so a miner can spend down to zero wealth, where it can no longer mine
 and its cost is exactly g_i(0); the closure W_i(x) = g_i(0) + (W_i(x_min) - g_i(0))
 (x / x_min)^(1 - gamma) keeps that limit and the shape of g near zero. Both are checked
-by moving the boundaries.
+by moving the boundaries. With the low-wealth penalty of package 20261204a,
+g(x) = -(x^(1-gamma) - 1)/(1 - gamma) + M ((L - x)_+ / L)^4, the absorbing closure is
+W_i(x) = g_i(x) + (W_i(x_min) - g_i(x_min)) (x / x_min)^(1 - gamma), the same function as above
+when M = 0, with the same limit g_i(0) = 1/(1 - gamma) + M and the penalty's shape near zero.
 """
 from __future__ import annotations
 
@@ -67,6 +71,9 @@ class FDGame:
     reward: float = .5
     horizon: float = 1.
     terminal: str = 'crra'          # 'crra' or 'linear' (g(x) = -x, exact test)
+    # Low-wealth penalty (package 20261204a): g(x) = -U(x) + ruin_penalty ((ruin_threshold - x)_+ / ruin_threshold)^4
+    ruin_penalty: float = 0.
+    ruin_threshold: float = 0.
 
     def __post_init__(self):
         if len(self.costs) != len(self.risk_aversions) or not self.costs:
@@ -75,6 +82,12 @@ class FDGame:
             raise ValueError('costs and risk aversions must be positive')
         if self.terminal not in ('crra', 'linear'):
             raise ValueError("terminal must be 'crra' or 'linear'")
+        if not (math.isfinite(self.ruin_penalty) and self.ruin_penalty >= 0):
+            raise ValueError('ruin_penalty must be finite and nonnegative')
+        if self.ruin_penalty > 0 and (self.terminal != 'crra' or not self.ruin_threshold > 0):
+            raise ValueError('the low-wealth penalty needs the crra terminal and a positive ruin_threshold')
+        if self.ruin_penalty == 0 and self.ruin_threshold != 0:
+            raise ValueError('ruin_threshold needs ruin_penalty > 0')
 
     @property
     def n(self) -> int:
@@ -86,15 +99,21 @@ class FDGame:
         return cls(costs=tuple(float(config.costs[i]) for i in players),
                    risk_aversions=tuple(float(config.risk_aversions[i]) for i in players),
                    block_rate=float(config.block_rate), reward=float(config.reward),
-                   horizon=float(config.horizon))
+                   horizon=float(config.horizon), ruin_penalty=float(getattr(config, 'ruin_penalty', 0.)),
+                   ruin_threshold=float(getattr(config, 'ruin_threshold', 0.)))
 
     def terminal_cost(self, i: int, x: torch.Tensor) -> torch.Tensor:
         if self.terminal == 'linear':
             return -x
         gamma = self.risk_aversions[i]
-        if gamma == 1.:
-            return -x.log()
-        return -torch.expm1((1. - gamma) * x.log()) / (1. - gamma)
+        cost = -x.log() if gamma == 1. else -torch.expm1((1. - gamma) * x.log()) / (1. - gamma)
+        if self.ruin_penalty > 0:
+            cost = cost + self.ruin_penalty * ((self.ruin_threshold - x).clamp_min(0.) / self.ruin_threshold).pow(4)
+        return cost
+
+    def terminal_cost_at_zero(self, i: int) -> float:
+        """lim_{x -> 0} g_i(x) for gamma < 1: 1/(1 - gamma), plus the low-wealth penalty M (its depth is 1 at 0)."""
+        return 1. / (1. - self.risk_aversions[i]) + self.ruin_penalty
 
 
 @dataclass(frozen=True)
@@ -315,8 +334,13 @@ class Operators:
     def below(self, i, at_zmin, z):
         """Own-coordinate closure of W_i at z < z_min from its value at z_min."""
         if self.absorbing[i]:
-            g0 = 1. / (1. - self.game.risk_aversions[i])
             ratio = torch.exp((1. - self.game.risk_aversions[i]) * (torch.as_tensor(z, dtype=DTYPE) - self.grid.z_min))
+            if self.game.ruin_penalty > 0:
+                # W_i - g_i decays like x^(1 - gamma), so W_i -> g_i(0) and the shape of the low-wealth penalty
+                # near zero is kept; without the penalty this is the same function as the line below.
+                g = self.game.terminal_cost(i, torch.as_tensor(z, dtype=DTYPE).exp())
+                return g + (at_zmin - self.g_zmin[i]) * ratio
+            g0 = self.game.terminal_cost_at_zero(i)
             return g0 + (at_zmin - g0) * ratio
         g = self.game.terminal_cost(i, torch.as_tensor(z, dtype=DTYPE).exp())
         return at_zmin + (g - self.g_zmin[i])

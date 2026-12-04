@@ -49,7 +49,7 @@ def fd_actions(sol, k, x):
 def same_game(fd_game: FDGame, config: GameConfig):
     ref = FDGame.from_game_config(config)
     return all(getattr(ref, f) == getattr(fd_game, f) for f in
-               ('costs', 'risk_aversions', 'block_rate', 'reward', 'horizon'))
+               ('costs', 'risk_aversions', 'block_rate', 'reward', 'horizon', 'ruin_penalty', 'ruin_threshold'))
 
 
 def errors(pred, ref):

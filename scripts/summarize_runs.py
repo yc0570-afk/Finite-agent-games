@@ -3,7 +3,7 @@
 Usage (from the CRRA directory):
   python -m scripts.summarize_runs RUN_FOLDER [RUN_FOLDER ...] [--markdown OUT.md]
 
-Columns: model, players, eta, actor (latent or exp), Sobolev beta (0 = value-only critics; 'log': log-wealth coordinates, 'coordinates a/b/...': one per player, 'validated': validated score fits), completed rounds, status, training / final-evaluation hours; CARA and linear: the
+Columns: model, players, eta, actor (latent or exp), Sobolev beta (0 = value-only critics; 'log': log-wealth coordinates, 'coordinates a/b/...': one per player, 'validated': validated score fits; 'cutoff c k', 'utility weight': weighted Sobolev term, 'control variate': control-variate Sobolev term), completed rounds, status, training / final-evaluation hours; CARA and linear: the
 held-out error of the final mixture, of the mixture after the previous round and of the last best responses
 against the analytic Nash point (longest evaluation horizon), and the share of states with exactly the right set
 of active players; every model: acceptance-test rejections and fresh critics, the mean of the last five sums
@@ -31,13 +31,19 @@ def summarize(folder):
                actor=config.get('actor_form', 'latent') + ''.join(v for v in (
                    f" (label weight {config['actor_latent_weight']:g})" if config.get('actor_latent_weight', .3) != .3 else '',
                    ' (one-sided near-zero)' if config.get('exp_near_zero', 'floor') == 'one_sided' else '',
-                   f" ({config['actor_init']} start)" if config.get('actor_init', 'constant') != 'constant' else '')),
+                   f" ({config['actor_init']} start)" if config.get('actor_init', 'constant') != 'constant' else '',
+                   ' (Poisson loss)' if config.get('exp_loss', 'mixed') == 'poisson' else '',
+                   ' (initial-law monitor)' if config.get('monitor_law', 'nash') == 'initial' else '')),
                beta=config.get('sobolev_beta', 0.),
                sobolev_variant=', '.join(v for v in (
                    'log' if config.get('sobolev_coordinates') == 'log' else '',
                    'coordinates ' + config['sobolev_coordinates'].replace(',', '/')
                    if ',' in config.get('sobolev_coordinates', 'physical') else '',
-                   'validated' if config.get('score_validation_games') else '') if v),
+                   'validated' if config.get('score_validation_games') else '',
+                   f"cutoff c {config.get('sobolev_cutoff', .5):g} k {config.get('sobolev_cutoff_power', 4.):g}"
+                   if config.get('sobolev_weighting', 'none') == 'cutoff' else '',
+                   'utility weight' if config.get('sobolev_weighting', 'none') == 'utility' else '',
+                   'control variate' if config.get('sobolev_control_variate', False) else '') if v),
                rounds=len(history), of=config['outer_iterations'],
                status=report['status'], train_h=report.get('training_seconds', 0.) / 3600,
                final_h=(report.get('final_seconds') or 0.) / 3600,

@@ -127,7 +127,7 @@ class RunTests(unittest.TestCase):
                 self.assertTrue(_equal(_load(a)[key], _load(b)[key]), key)
             self.assertEqual(_strip(whole['history']), _strip(resumed['history']))
             self.assertEqual(_strip(whole['final_probes']), _strip(resumed['final_probes']))
-            self.assertEqual(_load(a)['version'], 10)
+            self.assertEqual(_load(a)['version'], fp.CHECKPOINT_VERSION)
             self.assertEqual(_load(a)['config']['actor_init'], 'random')
             self.assertIn('random start', whole['actor_form'])
             title = (Path(a) / 'fp_summary.md').read_text().splitlines()[0]

@@ -15,6 +15,96 @@ from .model import MiningGame
 from .networks import ValueCritic, action_direction, wealth_features
 
 SOBOLEV_FORMS = ('raw', 'residual', 'residual_log')
+SOBOLEV_WEIGHTS = ('cutoff', 'utility')
+
+
+def parse_sobolev_form(form):
+    """A Sobolev form: one of SOBOLEV_FORMS, optionally followed by modifiers (package 20261202b), joined by '+':
+
+    'cut:C:K'  (residual only) weight w(x_j) = 1 / (1 + (C / x_j)^K) on coordinate j of the gradient error;
+    'utility'  (residual only) weight w(x_j) = x_j^(2 gamma_j), gamma_j the risk aversion of player j;
+    'cv'       (residual or residual_log) control variate: the critic's own residual, detached, as a baseline.
+
+    e.g. 'residual+cut:0.5:4+cv'. Returns dict(base, weight, cutoff, power, cv)."""
+    if not isinstance(form, str):
+        raise ValueError('sobolev_form must be a string')
+    parts = form.split('+')
+    base = parts[0]
+    if base not in SOBOLEV_FORMS:
+        raise ValueError(f'sobolev_form must start with one of {SOBOLEV_FORMS}')
+    weight = cutoff = power = None
+    cv = False
+    for modifier in parts[1:]:
+        if modifier == 'cv' and not cv:
+            cv = True
+        elif modifier == 'utility' and weight is None:
+            weight = 'utility'
+        elif modifier.startswith('cut:') and weight is None:
+            fields = modifier.split(':')
+            if len(fields) != 3:
+                raise ValueError("a cutoff modifier is 'cut:C:K'")
+            try:
+                cutoff, power = float(fields[1]), float(fields[2])
+            except ValueError:
+                raise ValueError("a cutoff modifier is 'cut:C:K' with numbers C, K") from None
+            if not (math.isfinite(cutoff) and cutoff > 0 and math.isfinite(power) and power > 0):
+                raise ValueError('cutoff C and power K must be finite and positive')
+            weight = 'cutoff'
+        else:
+            raise ValueError(f'unknown or repeated Sobolev form modifier {modifier!r}')
+    if weight is not None and base != 'residual':
+        raise ValueError('Sobolev weights apply to the physical residual form only')
+    if cv and base == 'raw':
+        raise ValueError('the control variate needs a residual form')
+    return dict(base=base, weight=weight, cutoff=cutoff, power=power, cv=cv)
+
+
+def is_sobolev_form(form):
+    try:
+        parse_sobolev_form(form)
+    except ValueError:
+        return False
+    return True
+
+
+def sobolev_weights(spec, game, x):
+    """Diagonal weights w_j(x_j) [Q,n] and their derivatives w_j'(x_j) for a parsed form with a weight."""
+    if (x <= 0).any():
+        raise ValueError('Sobolev weights need strictly positive wealth (general CRRA model)')
+    if spec['weight'] == 'cutoff':
+        # w = 1 / (1 + (C / x)^K) = sigmoid(u), u = K (log x - log C), and w' = K w (1 - w) / x with
+        # 1 - w = sigmoid(-u): accurate and finite for any x > 0.
+        u = spec['power'] * (x.log() - math.log(spec['cutoff']))
+        weight = torch.sigmoid(u)
+        return weight, spec['power'] * weight * torch.sigmoid(-u) / x
+    if spec['weight'] == 'utility':
+        gammas = torch.as_tensor(tuple(game.config.risk_aversions), dtype=x.dtype, device=x.device)
+        if gammas.shape != (x.shape[1],):
+            raise ValueError('utility weights need one risk aversion per player')
+        return x ** (2 * gammas), 2 * gammas * x ** (2 * gammas - 1)
+    raise ValueError(f"unknown Sobolev weight {spec['weight']!r}")
+
+
+def weighted_sobolev_integrand(gradient, diagonal, score, target, weight=None, weight_derivative=None,
+                               baseline=None):
+    """Per-sample residual Sobolev term with a diagonal weight W = diag(w_j(x_j)) and an optional control variate.
+
+    gradient, diagonal: dR/dx_j and d^2R/dx_j^2 [Q,n]; score [Q,n]; target = Y - g [Q,1]; weight, weight_derivative
+    [Q,n] (None: W = I). Without baseline the integrand is
+        grad R^T W grad R + 2 (Y - g) (div(W grad R) + (W grad R) . s),  div(W grad R) = sum_j (w_j R_jj + w_j' R_j),
+    whose mean is E|grad R - grad h|_W^2 - E|grad h|_W^2 (h = E[Y - g | t, x]) with the exact score. baseline =
+    (R_bar [Q,1], grad R_bar [Q,n]), detached values of the critic's residual: (Y - g) becomes (Y - g - R_bar) and
+    -2 grad R_bar^T W grad R is added, which leaves the mean unchanged, because E[R_bar (div(W grad R) + (W grad R) . s)]
+    = -E[grad R_bar^T W grad R] by integration by parts."""
+    if weight is None:
+        weight, weight_derivative = torch.ones_like(gradient), torch.zeros_like(gradient)
+    quadratic = (weight * gradient.square()).sum(dim=1, keepdim=True)
+    linear = (weight * diagonal + weight_derivative * gradient + weight * gradient * score).sum(dim=1, keepdim=True)
+    if baseline is None:
+        return quadratic + 2 * target * linear
+    value, gradient_bar = baseline
+    return (quadratic + 2 * (target - value) * linear
+            - 2 * (weight * gradient_bar * gradient).sum(dim=1, keepdim=True))
 
 
 def _inputs(t, x, n=None):
@@ -76,6 +166,20 @@ def spatial_derivatives(critic, t, x, create_graph=True):
     return result if create_graph else tuple(item.detach() for item in result)
 
 
+def spatial_derivatives_diagonal(function, t, x):
+    """Value [Q,1], spatial gradient [Q,n] and the diagonal second derivatives [Q,n] (graph kept for parameters)."""
+    t, x = _inputs(t, x)
+    with torch.enable_grad():
+        state = x.detach().clone().requires_grad_(True)
+        value = _output(function(t.detach(), state), state, 1, 'critic value')
+        gradient = _gradient(value, state, create_graph=True)
+        diagonal = torch.cat([
+            _gradient(gradient[:, k], state, create_graph=True)[:, k:k + 1]
+            for k in range(state.shape[1])
+        ], dim=1)
+    return value, gradient, diagonal
+
+
 def critic_objective(critic, t, x, y, *, sobolev_weight=0., score=None,
                      sobolev_form='raw'):
     """Terminal-return MSE plus the signed, unsquared Sobolev identity term.
@@ -101,8 +205,7 @@ def critic_objective(critic, t, x, y, *, sobolev_weight=0., score=None,
     """
     if not math.isfinite(sobolev_weight) or sobolev_weight < 0:
         raise ValueError('sobolev_weight must be finite and nonnegative')
-    if sobolev_form not in SOBOLEV_FORMS:
-        raise ValueError(f'sobolev_form must be one of {SOBOLEV_FORMS}')
+    spec = parse_sobolev_form(sobolev_form)
     t, x = _inputs(t, x)
     t, x = t.detach(), x.detach()
     y = torch.as_tensor(y, dtype=x.dtype, device=x.device).detach()
@@ -115,6 +218,8 @@ def critic_objective(critic, t, x, y, *, sobolev_weight=0., score=None,
         return {'loss': mc, 'mc': mc, 'sobolev': mc.new_zeros(())}
     if score is None or not callable(score):
         raise ValueError('a callable score is required for positive sobolev_weight')
+    if spec['weight'] is not None or spec['cv']:
+        return _modified_objective(critic, t, x, y, sobolev_weight, score, spec)
     if sobolev_form == 'raw':
         value, gradient, laplacian = spatial_derivatives(critic, t, x)
         sobolev_target = y
@@ -158,6 +263,46 @@ def critic_objective(critic, t, x, y, *, sobolev_weight=0., score=None,
         coefficient = _output(score(t, x), x, x.shape[1], 'score').detach()
     mc = (value - y).square().mean()
     return _with_sobolev(mc, sobolev_weight, gradient, laplacian, coefficient, sobolev_target)
+
+
+def _modified_objective(critic, t, x, y, sobolev_weight, score, spec):
+    """Package 20261202b: the residual forms with a diagonal weight (physical coordinates) and/or the control
+    variate (physical or log coordinates); see weighted_sobolev_integrand."""
+    if not isinstance(critic, ValueCritic):
+        raise TypeError('the weighted and control-variate Sobolev forms require a ValueCritic')
+    value = _output(critic(t, x), x, 1, 'critic value')
+    features = getattr(critic, 'log_features', False)
+    if spec['base'] == 'residual_log':
+        if not callable(getattr(score, 'log_score', None)):
+            raise TypeError('residual_log Sobolev forms require a log-coordinate score (LogScoreNetwork)')
+        if (x <= 0).any():
+            raise ValueError('residual_log Sobolev forms require strictly positive wealth')
+        z = x.log()
+
+        def residual_of_z(tt, state):
+            return (critic.horizon - tt) * critic.correction(tt, wealth_features(state.exp(), features))
+
+        residual, gradient, diagonal = spatial_derivatives_diagonal(residual_of_z, t, z)
+        with torch.no_grad():
+            coefficient = _output(score.log_score(t, z), x, x.shape[1], 'log-coordinate score').detach()
+        weight = weight_derivative = None
+    else:
+        def residual_of_x(tt, state):
+            return (critic.horizon - tt) * critic.correction(tt, wealth_features(state, features))
+
+        residual, gradient, diagonal = spatial_derivatives_diagonal(residual_of_x, t, x)
+        with torch.no_grad():
+            coefficient = _output(score(t, x), x, x.shape[1], 'score').detach()
+        weight, weight_derivative = (sobolev_weights(spec, critic.game, x) if spec['weight'] is not None
+                                     else (None, None))
+    with torch.no_grad():
+        terminal = critic.game.terminal_cost(x)[:, critic.player:critic.player + 1]
+    baseline = (residual.detach(), gradient.detach()) if spec['cv'] else None
+    integrand = weighted_sobolev_integrand(gradient, diagonal, coefficient, y - terminal, weight, weight_derivative,
+                                           baseline)
+    sobolev = integrand.mean()
+    mc = (value - y).square().mean()
+    return {'loss': mc + sobolev_weight * sobolev, 'mc': mc, 'sobolev': sobolev}
 
 
 def _with_sobolev(mc, sobolev_weight, gradient, laplacian, coefficient, sobolev_target):

@@ -6,6 +6,19 @@ import math
 import torch
 
 
+# General CRRA initial wealth (package 20261203b): lognormal with mean 1 and standard deviation 0.5, the scale of
+# the CARA and linear initial law N(1, 0.5^2): log-sd sqrt(log(1 + 0.5^2)), median exp(-log-sd^2 / 2).
+# Before 20261203b: median 0.5, log-sd 0.75.
+CRRA_INITIAL_LOG_STD = math.sqrt(math.log(1.25))
+CRRA_INITIAL_MEDIAN = math.exp(-0.5 * math.log(1.25))
+# General CRRA low-wealth penalty (package 20261204a): the terminal utility is
+# U(x) - M ((L - x)_+ / L)^4 with M = CRRA_RUIN_PENALTY and L = CRRA_RUIN_THRESHOLD. It equals the power utility
+# for x >= L, is continuous with three continuous derivatives at L, increasing and concave, and tends to
+# U(0) - M as x -> 0. Before 20261204a: no penalty.
+CRRA_RUIN_PENALTY = 10.0
+CRRA_RUIN_THRESHOLD = 0.2
+
+
 def evenly_spaced(low: float, high: float, count: int) -> tuple[float, ...]:
     """count values from low to high inclusive, evenly spaced."""
     return tuple(low + (high - low) * i / (count - 1) for i in range(count))
@@ -30,6 +43,10 @@ class GameConfig:
     # u = c a / x is frozen on each segment and x <- x exp(-u dt), which keeps
     # wealth strictly positive for every finite policy (general CRRA model).
     drift_scheme: str = "euler"
+    # Low-wealth penalty of the general CRRA game (package 20261204a): terminal utility
+    # U(x) - ruin_penalty * ((ruin_threshold - x)_+ / ruin_threshold)^4; 0 = none (every other model).
+    ruin_penalty: float = 0.0
+    ruin_threshold: float = 0.0
 
     @classmethod
     def three_player(cls) -> GameConfig:
@@ -61,18 +78,24 @@ class GameConfig:
                    initial_std=0.5)
 
     @classmethod
-    def four_player_crra_general(cls, initial_median: float = 0.5,
-                                 initial_log_std: float = 0.75) -> GameConfig:
+    def four_player_crra_general(cls, initial_median: float = CRRA_INITIAL_MEDIAN,
+                                 initial_log_std: float = CRRA_INITIAL_LOG_STD) -> GameConfig:
         """General CRRA game: no action cap, no budget shift, no-overdraft dynamics.
 
         Initial wealth is lognormal, X_0 = exp(log(initial_median) + initial_log_std Z),
-        identical for all miners. Effort is unbounded; positivity of wealth is
+        identical for all miners; by default (package 20261203b) mean 1 and standard deviation 0.5
+        (median 0.894, log-sd 0.472; before: median 0.5, log-sd 0.75). Terminal utility with the low-wealth
+        penalty U(x) - 10 ((0.2 - x)_+ / 0.2)^4 (package 20261204a). Effort is unbounded; positivity of wealth is
         enforced dynamically by the spending-rate drift (drift_scheme='exponential').
+        Relative risk aversions 0.2, 0.4, 0.6, 0.8 (package 20261203a; before: 0.5, 1, 1.5, 2):
+        the power utility of Li, Reppen and Sircar, U(x) = x^(1-gamma) / (1-gamma) with
+        gamma in (0, 1), so U(0) is finite (MiningGame enforces 0 < gamma < 1).
         """
         if not (math.isfinite(initial_median) and initial_median > 0):
             raise ValueError("initial_median must be positive and finite")
         return cls(costs=(0.2, 0.3, 0.25, 0.65),
-                   risk_aversions=(0.5, 1.0, 1.5, 2.0),
+                   risk_aversions=(0.2, 0.4, 0.6, 0.8),
+                   ruin_penalty=CRRA_RUIN_PENALTY, ruin_threshold=CRRA_RUIN_THRESHOLD,
                    terminal_cost_kind="crra", action_caps=None,
                    initial_law="lognormal", initial_mean=math.log(initial_median),
                    initial_std=initial_log_std, drift_scheme="exponential")
@@ -92,6 +115,7 @@ class GameConfig:
 
     # Ten miners (package 20261123b): costs evenly spaced from 0.2 to 0.3, risk aversions evenly
     # spaced over the four-player ranges, in the same order (a costlier miner is more risk averse).
+    # General CRRA (package 20261203a): relative risk aversions 0.2 to 0.8, as in four players.
     # Everything else (horizon, block rate, reward, initial law, drift) is as in four players.
     @classmethod
     def ten_player_participation(cls) -> GameConfig:
@@ -106,12 +130,14 @@ class GameConfig:
                    initial_mean=initial_mean, initial_std=initial_std, drift_scheme="euler")
 
     @classmethod
-    def ten_player_crra_general(cls, initial_median: float = 0.5,
-                                initial_log_std: float = 0.75) -> GameConfig:
-        """General CRRA, ten miners (as four_player_crra_general). No FD reference exists."""
+    def ten_player_crra_general(cls, initial_median: float = CRRA_INITIAL_MEDIAN,
+                                initial_log_std: float = CRRA_INITIAL_LOG_STD) -> GameConfig:
+        """General CRRA, ten miners (as four_player_crra_general). No FD reference exists.
+        Relative risk aversions evenly spaced from 0.2 to 0.8 (package 20261203a; before 0.5 to 2)."""
         if not (math.isfinite(initial_median) and initial_median > 0):
             raise ValueError("initial_median must be positive and finite")
-        return cls(costs=evenly_spaced(0.2, 0.3, 10), risk_aversions=evenly_spaced(0.5, 2.0, 10),
+        return cls(costs=evenly_spaced(0.2, 0.3, 10), risk_aversions=evenly_spaced(0.2, 0.8, 10),
+                   ruin_penalty=CRRA_RUIN_PENALTY, ruin_threshold=CRRA_RUIN_THRESHOLD,
                    terminal_cost_kind="crra", action_caps=None,
                    initial_law="lognormal", initial_mean=math.log(initial_median),
                    initial_std=initial_log_std, drift_scheme="exponential")
@@ -143,6 +169,15 @@ class MiningGame:
             raise ValueError("horizon must be positive")
         if config.block_rate <= 0:
             raise ValueError("block_rate must be positive")
+        if not (math.isfinite(config.ruin_penalty) and config.ruin_penalty >= 0):
+            raise ValueError("ruin_penalty must be finite and nonnegative")
+        if config.ruin_penalty > 0:
+            if config.terminal_cost_kind != "crra":
+                raise ValueError("the low-wealth penalty is for the general CRRA model only")
+            if not (math.isfinite(config.ruin_threshold) and config.ruin_threshold > 0):
+                raise ValueError("ruin_threshold must be finite and positive when ruin_penalty > 0")
+        elif config.ruin_threshold != 0:
+            raise ValueError("ruin_threshold needs ruin_penalty > 0")
         if config.reward <= 0:
             raise ValueError("reward must be positive")
         if config.initial_std < 0:
@@ -204,6 +239,12 @@ class MiningGame:
             if not (capped or general):
                 raise ValueError("CRRA requires either action_caps + shifted_lognormal + euler drift "
                                  "(capped model) or no caps + lognormal + exponential drift (general model)")
+            if config.ruin_penalty != 0 and not general:
+                raise ValueError("the low-wealth penalty is for the general CRRA model only")
+            if general and any(gamma >= 1 for gamma in config.risk_aversions):
+                raise ValueError("The general CRRA game uses the power utility of Li, Reppen and Sircar, "
+                                 "U(x) = x^(1-gamma)/(1-gamma) with gamma in (0, 1) (finite U(0)); "
+                                 "every risk aversion must be below 1")
             if config.initial_std <= 0:
                 raise ValueError("CRRA initial_std must be positive for a continuous initial law")
         elif config.terminal_cost_kind == "linear":
@@ -274,7 +315,12 @@ class MiningGame:
             denominator = torch.where(log_case, torch.ones_like(power), power)
             log_x = x.log()
             power_cost = -torch.expm1(power * log_x) / denominator
-            return torch.where(log_case, -log_x, power_cost)
+            cost = torch.where(log_case, -log_x, power_cost)
+            if self.config.ruin_penalty > 0:
+                # low-wealth penalty: cost = -U(x) + M ((L - x)_+ / L)^4
+                depth = (self.config.ruin_threshold - x).clamp_min(0.0) / self.config.ruin_threshold
+                cost = cost + self.config.ruin_penalty * depth.pow(4)
+            return cost
         low = torch.exp(-gammas * x) / gammas
         if self.config.terminal_cost_kind == "cara":
             return low
@@ -291,7 +337,12 @@ class MiningGame:
         gammas = self._gammas_like(x)
         if self.config.terminal_cost_kind == "crra":
             self._validate_crra_wealth(x)
-            return -torch.exp(-gammas * x.log())
+            gradient = -torch.exp(-gammas * x.log())
+            if self.config.ruin_penalty > 0:
+                threshold = self.config.ruin_threshold
+                depth = (threshold - x).clamp_min(0.0) / threshold
+                gradient = gradient - (4.0 * self.config.ruin_penalty / threshold) * depth.pow(3)
+            return gradient
         low = -torch.exp(-gammas * x)
         if self.config.terminal_cost_kind == "cara":
             return low

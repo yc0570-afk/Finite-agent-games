@@ -37,8 +37,10 @@ def fit_critic_batch(critic, optimizer, t, x, y, *, sobolev_weight=0.,
     """
     if not math.isfinite(sobolev_weight) or sobolev_weight < 0:
         raise ValueError('sobolev_weight must be finite and nonnegative')
-    if sobolev_form not in ('raw', 'residual', 'residual_log'):
-        raise ValueError('sobolev_form must be raw, residual or residual_log')
+    from .sobolev import is_sobolev_form
+    if not is_sobolev_form(sobolev_form):
+        raise ValueError('sobolev_form must be raw, residual or residual_log (optionally with modifiers, '
+                         'sobolev.parse_sobolev_form)')
     if microbatch_size is not None and (isinstance(microbatch_size, bool)
             or not isinstance(microbatch_size, int) or microbatch_size < 1):
         raise ValueError('microbatch_size must be a positive integer or None')
@@ -104,8 +106,10 @@ def fit_critics(game, profile, critics, optimizers, updates, batch, steps, gener
             raise ValueError('a list of Sobolev forms needs one form per critic')
     else:
         forms = (sobolev_form,) * len(critics)
-    if any(form not in ('raw', 'residual', 'residual_log') for form in forms):
-        raise ValueError('sobolev_form must be raw, residual or residual_log')
+    from .sobolev import is_sobolev_form
+    if any(not is_sobolev_form(form) for form in forms):
+        raise ValueError('sobolev_form must be raw, residual or residual_log (optionally with modifiers, '
+                         'sobolev.parse_sobolev_form)')
     losses = []
     for _ in range(updates):
         paths = simulate(game, profile, batch, steps, generator)
@@ -563,7 +567,7 @@ def actor_targets(game, profile, critic, paths, eta, *, actor_kind='exponential'
                 targets=target.detach())
 
 
-ACTOR_LOSSES = ('latent', 'mixed')
+ACTOR_LOSSES = ('latent', 'mixed', 'poisson')
 NEAR_ZERO_RULES = (None, 'one_sided')
 
 
@@ -578,6 +582,12 @@ def fit_actor(actor, optimizer, data, updates, batch, generator, *, loss_kind='l
     this table, scale_floor). The effort term matches the evaluation metric; the
     latent term is needed because a(z) has zero slope for z <= 0, so only it can
     move an inactive actor back into entry, and it keeps exit labels below zero.
+
+    ``loss_kind='poisson'`` (package 20261202a; exponential actors only) fits the physical effort with the Poisson
+    deviance, the Bregman divergence of the exponential output (the matching loss of a = exp(f)):
+    mean (a - y - y log(a / y)) / s, which is a / s at y = 0, with s as above. Its gradient in the actor's log
+    output f is (a - y) / s on every row: it does not vanish as a -> 0, needs no label term, no label floor and no
+    near-zero rule, and its unique minimizer on each row is a = y (an exit target y = 0 is approached from above).
 
     ``near_zero='one_sided'`` (package 20261129a; mixed loss and exponential actors only) changes the label term
     of the rows whose physical effort target is at most ``near_zero_effort`` (exits included): there it is
@@ -597,6 +607,18 @@ def fit_actor(actor, optimizer, data, updates, batch, generator, *, loss_kind='l
                for name in ('latent_targets', 'targets', 'signed_action_targets')):
             raise FloatingPointError('Nonfinite signed actor regression targets')
     mixed = loss_kind == 'mixed'
+    poisson = loss_kind == 'poisson'
+    if poisson:
+        if not latent_fit or not getattr(actor, 'log_space_labels', False) \
+                or not callable(getattr(actor, 'log_action', None)):
+            raise TypeError('The Poisson actor loss needs an exponential actor')
+        if near_zero is not None:
+            raise ValueError('The Poisson actor loss has no near-zero rule (near_zero must be None)')
+        if not (math.isfinite(scale_floor) and scale_floor > 0):
+            raise ValueError('scale_floor must be finite and positive')
+        if (data['targets'] < 0).any():
+            raise ValueError('The Poisson actor loss needs nonnegative effort targets')
+        action_scale = max(float(data['targets'].square().mean().sqrt()), float(scale_floor))
     if near_zero not in NEAR_ZERO_RULES:
         raise ValueError(f'near_zero must be one of {NEAR_ZERO_RULES}')
     one_sided = near_zero == 'one_sided'
@@ -622,7 +644,14 @@ def fit_actor(actor, optimizer, data, updates, batch, generator, *, loss_kind='l
     for _ in range(updates):
         index = torch.randint(size, (min(batch, size),), generator=generator,
                               device=generator.device).to(device=data['states'].device)
-        if mixed:
+        if poisson:
+            states = data['states'][index]
+            prediction = actor.latent(data['times'][index], states)
+            effort = actor.latent_to_action(prediction, states)
+            target = data['targets'][index]
+            loss = (effort - target + torch.special.xlogy(target, target)
+                    - target * actor.log_action(prediction, states)).mean() / action_scale
+        elif mixed:
             states = data['states'][index]
             prediction = actor.latent(data['times'][index], states)
             effort = actor.latent_to_action(prediction, states)
@@ -689,6 +718,8 @@ def fit_actor(actor, optimizer, data, updates, batch, generator, *, loss_kind='l
             if mixed:
                 diagnostics.update(actor_loss='mixed', actor_latent_weight=float(latent_weight),
                                    actor_action_scale=action_scale)
+            if poisson:
+                diagnostics.update(actor_loss='poisson', actor_action_scale=action_scale)
             if one_sided:
                 positive_rows = ~near_rows
                 floored = positive_rows & (data['latent_targets'] <= actor.log_floor + 1e-12)

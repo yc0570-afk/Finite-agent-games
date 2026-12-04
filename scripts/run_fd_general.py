@@ -1,8 +1,9 @@
 """Solve the general CRRA game by the log-wealth FD reference (default: all four players).
 
 The game parameters come from GameConfig.four_player_crra_general (the same model as
-`run_crra --model general`); --players selects a subset (e.g. 0 3 for the two-player
-validation game). The output directory receives identity.json, layer_XXXXX.pt (float32
+`run_crra --model general`; from package 20261203a risk aversions 0.2, 0.4, 0.6, 0.8; from 20261204a the
+low-wealth penalty M = 10 below L = 0.2 in the terminal utility);
+--players selects a subset (e.g. 0 3 for the two-player validation game). The output directory receives identity.json, layer_XXXXX.pt (float32
 actions and values at t = k T / store_steps), state.pt (float64 checkpoint) and
 summary.json. A run paused by --max-seconds continues with --resume and the same flags.
 
@@ -22,7 +23,7 @@ import time
 import torch
 
 from finite_player_mining.fd_general import SCHEMES, FDGame, FDGrid, SolveOptions, solve
-from finite_player_mining.model import GameConfig
+from finite_player_mining.model import CRRA_INITIAL_LOG_STD, CRRA_INITIAL_MEDIAN, GameConfig
 
 
 def main():
@@ -35,8 +36,9 @@ def main():
     parser.add_argument('--x-max', type=float, default=10.)
     parser.add_argument('--scheme', choices=SCHEMES, default='upwind2')
     parser.add_argument('--players', type=int, nargs='+', default=None)
-    parser.add_argument('--initial-median', type=float, default=.5)
-    parser.add_argument('--initial-log-std', type=float, default=.75)
+    parser.add_argument('--initial-median', type=float, default=CRRA_INITIAL_MEDIAN,
+                        help='not used by the FD solve itself (the HJB system does not depend on the initial law)')
+    parser.add_argument('--initial-log-std', type=float, default=CRRA_INITIAL_LOG_STD)
     parser.add_argument('--chunk', type=int, default=1 << 15)
     parser.add_argument('--threads', type=int, default=2)
     parser.add_argument('--resume', action='store_true')
@@ -49,7 +51,9 @@ def main():
     grid = FDGrid(math.log(args.x_min), math.log(args.x_max), args.points, args.time_steps)
     options = SolveOptions(scheme=args.scheme, store_steps=args.store_steps, chunk=args.chunk)
     nodes = args.points ** game.n
-    print(f'FD general CRRA: players {args.players or list(range(game.n))}, {nodes:,} nodes, h={grid.h:.4f}, '
+    print(f'FD general CRRA: players {args.players or list(range(game.n))}, risk aversions '
+          f'{list(game.risk_aversions)}, low-wealth penalty M={game.ruin_penalty:g} below L={game.ruin_threshold:g}, '
+          f'{nodes:,} nodes, h={grid.h:.4f}, '
           f'dt={game.horizon / args.time_steps:.5f}, scheme {args.scheme}, threads {args.threads}', flush=True)
     started = time.time()
     out = solve(game, grid, options, output=args.output, resume=args.resume, max_seconds=args.max_seconds,
