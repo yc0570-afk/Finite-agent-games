@@ -6,7 +6,9 @@ recorded at t = k/16, k = 0..15. This is the procedure (and the defaults: 4000 p
 interval, seed 2026) of scripts/fd_general_compare.py of package 20261125a, which wrote fd_query_states_p61.pt
 for the old game (risk aversions 0.5, 1, 1.5, 2). The file also records the game and the initial law, so
 scripts.fp_fd_compare refuses query states of another game or initial law (package 20261203b: lognormal with
-mean 1 and sd 0.5) and, from package 20261204a, the low-wealth penalty (M = 10 below L = 0.2).
+mean 1 and sd 0.5) and, from package 20261204a, the low-wealth penalty (M = 10 below L = 0.2). Package 20261204b:
+--ruin-penalty M --ruin-threshold L name the penalty of the FD run expected (default the preset); an FD run of
+another penalty is refused.
 
 Usage (from the CRRA directory; run where the FD run is, e.g. through della/submit_query_states.sh):
   python -m scripts.make_query_states --fd /path/fd_general_4p_g0208_pen10_p61_m128_v1 \
@@ -22,8 +24,8 @@ import time
 
 import torch
 
-from finite_player_mining.model import GameConfig
-from scripts.fd_reference import DT, QUERY, fd_actions, forget, load_fd, same_game
+from scripts.fd_reference import (DT, QUERY, add_game_arguments, describe, fd_actions, forget, general_game,
+                                  load_fd, same_game)
 
 GAME_FIELDS = ('costs', 'risk_aversions', 'block_rate', 'reward', 'horizon', 'ruin_penalty', 'ruin_threshold')
 
@@ -67,6 +69,7 @@ def main(argv=None):
     parser.add_argument('--substeps', type=int, default=16, help='MC steps per 1/16 of the horizon')
     parser.add_argument('--seed', type=int, default=2026)
     parser.add_argument('--threads', type=int, default=4)
+    add_game_arguments(parser)
     args = parser.parse_args(argv)
     torch.set_num_threads(args.threads)
     if args.output.exists():
@@ -75,9 +78,10 @@ def main(argv=None):
         raise ValueError('paths and substeps must be positive')
     started = time.time()
     sol = load_fd(args.fd)
-    config = GameConfig.four_player_crra_general()
+    config = general_game(args)
     if not same_game(sol.game, config):
-        raise ValueError(f'{args.fd}: not the four-player general CRRA game of this package')
+        raise ValueError(f'{args.fd}: not the four-player general CRRA game expected ({describe(config)}); the FD '
+                         f'run has {describe(sol.game)}')
     median, log_std = math.exp(config.initial_mean), config.initial_std
     print(f'Visited states: {args.paths} FD-equilibrium paths from the initial law (median {median:g}, '
           f'log-sd {log_std:g}); risk aversions {list(sol.game.risk_aversions)}', flush=True)

@@ -272,7 +272,11 @@ class SettingsTests(unittest.TestCase):
         config = fp.config_from_checkpoint(fields)
         self.assertEqual((config.sobolev_weighting, config.sobolev_control_variate), ('none', False))
         self.assertEqual(fp._sobolev_form(config, 0), 'residual_log')
-        self.assertEqual(fp.CHECKPOINT_VERSION, 12)
+        # Package 20261204b moved the version to 13 (ruin_penalty, ruin_threshold), 20261204c to 14 (crra_costs,
+        # crra_risk_aversions); 13, 12 and 11 stay readable.
+        self.assertEqual(fp.CHECKPOINT_VERSION, 14)
+        self.assertIn(13, fp.READABLE_CHECKPOINTS)
+        self.assertIn(12, fp.READABLE_CHECKPOINTS)
         self.assertIn(11, fp.READABLE_CHECKPOINTS)
 
 
@@ -292,7 +296,7 @@ class RunTests(unittest.TestCase):
             self.assertEqual(_strip(whole['final_probes']), _strip(resumed['final_probes']))
             self.assertEqual((whole['config']['sobolev_weighting'], whole['config']['sobolev_control_variate']),
                              ('cutoff', True))
-            self.assertEqual(_load(a)['version'], 12)
+            self.assertEqual(_load(a)['version'], fp.CHECKPOINT_VERSION)
             title = (Path(a) / 'fp_summary.md').read_text().splitlines()[0]
             self.assertIn('cutoff weight c = 0.5, k = 4', title)
             self.assertIn('control variate', title)

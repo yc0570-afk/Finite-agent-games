@@ -144,7 +144,7 @@ import torch
 
 from .crra_evaluation import compare_costs
 from .crra_experiment import ExperimentConfig, make_critic, make_profile, unilateral_update
-from .model import ConstantPolicy, GameConfig, MiningGame
+from .model import ConstantPolicy, GameConfig, MiningGame, with_crra_parameters, with_ruin_penalty
 from .networks import (EffortActor, ExpEffortActor, ExpRateActor, NotebookBody, PolicyProfile, SpendingRateActor,
                        time_column, wealth_features)
 from .simulator import simulate
@@ -154,8 +154,10 @@ from .training import fit_critics, regression_data
 # 10: this package (actor_init). 9: package 20261129b (per-player Sobolev coordinates). 8: package 20261129a.
 # 7: package 20261128a. 6: package 20261126d (actor_form). 5: package 20261126b (score states). 4: package
 # 20261126a. 3: package 20261125a. 3-9 are readable by load_run_profiles, not resumable here.
-CHECKPOINT_VERSION = 12
-READABLE_CHECKPOINTS = (3, 4, 5, 6, 7, 8, 9, 10, 11, 12)
+# 14: package 20261204c (config fields crra_costs, crra_risk_aversions); 13: package 20261204b (ruin_penalty,
+# ruin_threshold); 12: packages 20261202b-20261204a.
+CHECKPOINT_VERSION = 14
+READABLE_CHECKPOINTS = (3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14)
 ACTOR_INITS = ('constant', 'perturbed', 'random')
 EXP_NEAR_ZERO = ('floor', 'one_sided')
 EXP_LOSSES = ('mixed', 'poisson')
@@ -236,6 +238,23 @@ def game_config(model, players=4):
     if model == 'crra':
         return GameConfig.four_player_crra_general() if four else GameConfig.ten_player_crra_general()
     raise ValueError(f'model must be one of {MODELS}')
+
+
+def fp_game_config(config):
+    """The game of a run: game_config(model, players) with the low-wealth penalty of the run's config, if it sets
+    one (package 20261204b: --ruin-penalty, --ruin-threshold; None, None: the preset, M = 10 below L = 0.2), and its
+    costs and risk aversions, if it sets them (package 20261204c: --costs, --risk-aversions; None: the preset)."""
+    game = with_ruin_penalty(game_config(config.model, config.players), config.ruin_penalty, config.ruin_threshold)
+    return with_crra_parameters(game, config.crra_costs, config.crra_risk_aversions)
+
+
+def _float_list(text):
+    """'0.2,0.3,0.25,0.65' -> (0.2, 0.3, 0.25, 0.65) (command-line lists of the general CRRA game)."""
+    try:
+        values = tuple(float(v) for v in text.split(','))
+    except ValueError:
+        raise argparse.ArgumentTypeError(f'expected comma-separated numbers, got {text!r}')
+    return values
 
 
 @dataclass(frozen=True)
@@ -354,6 +373,17 @@ class FPConfig:
     sobolev_cutoff: float = .5
     sobolev_cutoff_power: float = 4.
     sobolev_control_variate: bool = False
+    # Package 20261204b (general CRRA only): the low-wealth penalty M ((L - x)_+ / L)^4 of the terminal utility,
+    # M = ruin_penalty, L = ruin_threshold (GameConfig fields of the same names). None, None (default): the preset
+    # of the game, M = 10 below L = 0.2 (package 20261204a). Both or neither; 0, 0 is the game without the penalty
+    # (package 20261203b). fp_game_config builds the game of a run from them.
+    ruin_penalty: float | None = None
+    ruin_threshold: float | None = None
+    # Package 20261204c (general CRRA only): the costs and relative risk aversions of the game, one per player
+    # (GameConfig.costs, risk_aversions); None: the preset's (four players: costs 0.2, 0.3, 0.25, 0.65, risk
+    # aversions 0.2, 0.4, 0.6, 0.8; ten: evenly spaced 0.2-0.3 and 0.2-0.8).
+    crra_costs: tuple[float, ...] | None = None
+    crra_risk_aversions: tuple[float, ...] | None = None
 
     def __post_init__(self):
         if self.model not in MODELS:
@@ -454,6 +484,33 @@ class FPConfig:
                                  "'physical'")
         if self.sobolev_control_variate and self.sobolev_beta == 0:
             raise ValueError('sobolev_control_variate needs a Sobolev critic (sobolev_beta > 0)')
+        if (self.ruin_penalty is None) != (self.ruin_threshold is None):
+            raise ValueError('ruin_penalty and ruin_threshold go together (both or neither)')
+        if self.ruin_penalty is not None:
+            if self.model != 'crra':
+                raise ValueError('the low-wealth penalty (ruin_penalty, ruin_threshold) is for the general CRRA '
+                                 'model only')
+            for name in ('ruin_penalty', 'ruin_threshold'):
+                value = getattr(self, name)
+                if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) \
+                        or value < 0:
+                    raise ValueError(f'{name} must be finite and nonnegative')
+                object.__setattr__(self, name, float(value))
+            if (self.ruin_penalty > 0) != (self.ruin_threshold > 0):
+                raise ValueError('ruin_threshold must be positive when ruin_penalty > 0, and 0 when ruin_penalty = 0')
+        for name, ok, what in (('crra_costs', lambda v: v > 0, 'finite and positive'),
+                               ('crra_risk_aversions', lambda v: 0 < v < 1, 'in (0, 1)')):
+            values = getattr(self, name)
+            if values is None:
+                continue
+            if self.model != 'crra':
+                raise ValueError(f'{name} is for the general CRRA model only')
+            if isinstance(values, (str, bytes)) or not hasattr(values, '__len__') or len(values) != self.players:
+                raise ValueError(f'{name}: one value per player ({self.players}) expected')
+            for v in values:
+                if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or not ok(v):
+                    raise ValueError(f'{name}: values must be {what}; got {v!r}')
+            object.__setattr__(self, name, tuple(float(v) for v in values))
         if isinstance(self.score_validation_games, bool) or not isinstance(self.score_validation_games, int) \
                 or self.score_validation_games < 0:
             raise ValueError('score_validation_games must be a nonnegative integer')
@@ -1337,7 +1394,7 @@ def _worker_start(payload):
     setup = _loads(payload)
     torch.set_num_threads(setup['threads'])
     config = setup['config']
-    game = MiningGame(game_config(config.model, config.players))
+    game = MiningGame(fp_game_config(config))
     _WORKER.update(config=config, game=game, rounds=round_config(config), template=_State(game, config),
                    monitor_t=setup['monitor_t'], monitor_x=setup['monitor_x'])
 
@@ -1544,9 +1601,10 @@ def load_run_profiles(output, every_round=False):
     output = Path(output)
     saved = torch.load(output / 'checkpoint.pt', map_location='cpu', weights_only=True)
     config = config_from_checkpoint(saved['config'])
-    game = MiningGame(game_config(config.model, config.players))
+    game = MiningGame(fp_game_config(config))
     if _plain(asdict(game.config)) != saved['model']:
-        raise ValueError('Saved game differs from the model preset')
+        raise ValueError('Saved game differs from the game of this config (model preset with the run\'s '
+                         'low-wealth penalty)')
     state = _State(game, config)
     state.load(saved)
     if state.completed == 0:
@@ -1917,7 +1975,7 @@ def run_fictitious_play(config=None, output=None, mode='formal', resume=False, m
 
 def _run_locked(config, output, mode, resume, max_seconds, stop_after, workers=1, threads=2):
     job_started = time.perf_counter()
-    game = MiningGame(game_config(config.model, config.players))
+    game = MiningGame(fp_game_config(config))
     source = source_hash()
     state = _State(game, config)
     if resume:
@@ -2208,8 +2266,15 @@ def write_summary(report, output):
     """fp_summary.md: settings, one row per round, acceptance tests, final accuracy and probes."""
     config, history = report['config'], report['history']
     beta = config.get('sobolev_beta', 0.)
+    game = report.get('model_config') or {}
     lines = [f"# Damped simultaneous fictitious play ({report['model']}, {report['players']} players, "
-             f"eta = {config['outer_damping']:g}" + (', exp actors' if config.get('actor_form') == 'exp' else '')
+             + (f"low-wealth penalty M = {game['ruin_penalty']:g} below L = {game.get('ruin_threshold', 0.):g}, "
+                if game.get('ruin_penalty') else '')
+             + (f"costs {'/'.join(format(v, 'g') for v in game['costs'])}, risk aversions "
+                f"{'/'.join(format(v, 'g') for v in game['risk_aversions'])}, "
+                if report['model'] == 'crra' and game.get('costs') and game.get('risk_aversions')
+                and (config.get('crra_costs') or config.get('crra_risk_aversions')) else '')
+             + f"eta = {config['outer_damping']:g}" + (', exp actors' if config.get('actor_form') == 'exp' else '')
              + (f", label weight {config['actor_latent_weight']:g}" if config.get('actor_latent_weight', .3) != .3 else '')
              + (', one-sided near-zero' if config.get('exp_near_zero', 'floor') == 'one_sided' else '')
              + (f", {config['actor_init']} start" if config.get('actor_init', 'constant') != 'constant' else '')
@@ -2410,6 +2475,17 @@ def parse_args(argv=None):
     parser.add_argument('--actor-init', choices=ACTOR_INITS, default='constant',
                         help="exp actors: 'constant' start (default, as package 20261129b), 'perturbed' (constant "
                              "start plus a random last layer) or 'random' (random last layer, no constant)")
+    parser.add_argument('--ruin-penalty', type=float, default=None,
+                        help='general CRRA: M of the low-wealth penalty M ((L - x)_+ / L)^4 of the terminal utility '
+                             '(default: the preset, 10); give together with --ruin-threshold')
+    parser.add_argument('--ruin-threshold', type=float, default=None,
+                        help='general CRRA: L of the low-wealth penalty (default: the preset, 0.2); give together '
+                             'with --ruin-penalty')
+    parser.add_argument('--costs', type=_float_list, default=None,
+                        help='general CRRA: the costs, one per player, comma-separated (default: the preset)')
+    parser.add_argument('--risk-aversions', type=_float_list, default=None,
+                        help='general CRRA: the relative risk aversions in (0, 1), one per player, comma-separated '
+                             '(default: the preset)')
     return parser.parse_args(argv)
 
 
@@ -2442,6 +2518,12 @@ def main(argv=None):
         fields['sobolev_control_variate'] = True
     if args.mixture_prune is not None:
         fields['mixture_prune'] = args.mixture_prune
+    if args.ruin_penalty is not None or args.ruin_threshold is not None:
+        fields.update(ruin_penalty=args.ruin_penalty, ruin_threshold=args.ruin_threshold)
+    if args.costs is not None:
+        fields['crra_costs'] = args.costs
+    if args.risk_aversions is not None:
+        fields['crra_risk_aversions'] = args.risk_aversions
     config = (FPConfig(model=args.model, players=args.players, **fields) if args.mode == 'formal'
               else FPConfig.smoke(args.model, args.players, **fields))
     overrides = dict(seed=args.seed)

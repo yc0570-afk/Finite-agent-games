@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import math
 
 import torch
@@ -17,6 +17,52 @@ CRRA_INITIAL_MEDIAN = math.exp(-0.5 * math.log(1.25))
 # U(0) - M as x -> 0. Before 20261204a: no penalty.
 CRRA_RUIN_PENALTY = 10.0
 CRRA_RUIN_THRESHOLD = 0.2
+
+
+def with_ruin_penalty(config: GameConfig, ruin_penalty: float | None = None,
+                      ruin_threshold: float | None = None) -> GameConfig:
+    """config with the low-wealth penalty M = ruin_penalty below L = ruin_threshold (package 20261204b: the
+    --ruin-penalty and --ruin-threshold options); both None: config unchanged. Both or neither. M > 0 needs L > 0
+    (general CRRA game only); M = 0 with L = 0 is the game without the penalty (package 20261203b). MiningGame and
+    FDGame check the values again."""
+    if (ruin_penalty is None) != (ruin_threshold is None):
+        raise ValueError("give the low-wealth penalty M and threshold L together (both or neither)")
+    if ruin_penalty is None:
+        return config
+    values = []
+    for name, value in (("ruin_penalty", ruin_penalty), ("ruin_threshold", ruin_threshold)):
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
+            raise ValueError(f"{name} must be finite and nonnegative")
+        values.append(float(value))
+    penalty, threshold = values
+    if (penalty > 0) != (threshold > 0):
+        raise ValueError("ruin_threshold must be positive when ruin_penalty > 0, and 0 when ruin_penalty = 0")
+    if penalty > 0 and not (config.terminal_cost_kind == "crra" and config.initial_law == "lognormal"):
+        raise ValueError("the low-wealth penalty is for the general CRRA model only")
+    return replace(config, ruin_penalty=penalty, ruin_threshold=threshold)
+
+
+def with_crra_parameters(config: GameConfig, costs=None, risk_aversions=None) -> GameConfig:
+    """config with other costs and/or relative risk aversions (package 20261204c: the --costs and --risk-aversions
+    options of the general CRRA game); None keeps the preset's. One value per player; costs finite and positive,
+    risk aversions in (0, 1) (the power utility of the general CRRA game). MiningGame and FDGame check again."""
+    if costs is None and risk_aversions is None:
+        return config
+    if not (config.terminal_cost_kind == "crra" and config.initial_law == "lognormal"):
+        raise ValueError("costs and risk aversions can be set for the general CRRA model only")
+    fields = {}
+    for name, values, ok in (("costs", costs, lambda v: v > 0),
+                             ("risk_aversions", risk_aversions, lambda v: 0 < v < 1)):
+        if values is None:
+            continue
+        values = tuple(values)
+        if len(values) != len(config.costs):
+            raise ValueError(f"{name}: {len(config.costs)} values expected, one per player, got {len(values)}")
+        for v in values:
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or not ok(v):
+                raise ValueError(f"{name}: costs must be finite and positive, risk aversions in (0, 1); got {v!r}")
+        fields[name] = tuple(float(v) for v in values)
+    return replace(config, **fields)
 
 
 def evenly_spaced(low: float, high: float, count: int) -> tuple[float, ...]:

@@ -26,7 +26,14 @@ def summarize(folder):
     config, history = report['config'], report.get('history', [])
     turns = [t for row in history for t in row['turns']]
     checks = [t['acceptance_test'] for t in turns if t.get('acceptance_test')]
-    row = dict(run=Path(folder).name, model=report['model'], players=report['players'],
+    game = report.get('model_config') or {}
+    model = report['model'] + (f" (penalty M {game['ruin_penalty']:g} L {game.get('ruin_threshold', 0.):g})"
+                               if game.get('ruin_penalty') else '') + (
+        f" (costs {'/'.join(format(v, 'g') for v in game['costs'])}, risk aversions "
+        f"{'/'.join(format(v, 'g') for v in game['risk_aversions'])})"
+        if report['model'] == 'crra' and game.get('costs') and game.get('risk_aversions')
+        and (config.get('crra_costs') or config.get('crra_risk_aversions')) else '')   # only a run that sets them
+    row = dict(run=Path(folder).name, model=model, players=report['players'],
                eta=config['outer_damping'],
                actor=config.get('actor_form', 'latent') + ''.join(v for v in (
                    f" (label weight {config['actor_latent_weight']:g})" if config.get('actor_latent_weight', .3) != .3 else '',

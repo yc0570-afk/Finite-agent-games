@@ -8,7 +8,9 @@ without that record, such as fd_query_states_p61.pt of the old game, are refused
 initial law is lognormal with mean 1 and sd 0.5; the FD runs do not depend on it (FD runs of 20261203a are
 used as they are), the query states do, and query states of another initial law are refused. Package
 20261204a: the terminal utility has the low-wealth penalty M ((L - x)_+ / L)^4 (M = 10, L = 0.2); FD runs, query
-states and fictitious-play runs without it (or with another M, L) are refused, as another game.
+states and fictitious-play runs without it (or with another M, L) are refused, as another game. Package
+20261204b: --ruin-penalty M --ruin-threshold L name the penalty of the game compared (default the preset, M = 10,
+L = 0.2); the FD runs, the query states and every run must have it.
 
 For each run (this package, or a damped run of package 20261125a) these policies are evaluated:
   simultaneous_final               the damped mixture profile after the last round (the output)
@@ -37,8 +39,8 @@ import time
 import torch
 
 from finite_player_mining.fictitious_play import coordinates_label, load_run_profiles
-from finite_player_mining.model import GameConfig
-from scripts.fd_reference import DT, QUERY, errors, fd_actions, forget, load_fd, same_game
+from scripts.fd_reference import (DT, QUERY, add_game_arguments, describe, errors, fd_actions, forget, general_game,
+                                  load_fd, same_game)
 from scripts.make_query_states import game_record
 
 EVERY_ROUND = re.compile(r'simultaneous_round_\d+')
@@ -73,8 +75,16 @@ def breakdown(a, a_ref, x):
     return rows
 
 
+ACTIVE_RMS = .01                 # FD-active players: FD action RMS on the query states above this (package 20261204c)
+ACTIVE = []                      # set in main from the finest FD run
+
+
 def _with_pooled(row):
-    """Add the error pooled over players 1-3 (player 4 barely mines in the FD equilibrium)."""
+    """Add the error pooled over players 1-3 (player 4 barely mines in the FD equilibrium of the preset game) and,
+    package 20261204c, over the FD-active players (FD action RMS on all query states above ACTIVE_RMS)."""
+    if ACTIVE:
+        rms_a, ref_a = [row['rms'][i] for i in ACTIVE], [row['ref_rms'][i] for i in ACTIVE]
+        row['pooled_relative_active'] = (sum(v * v for v in rms_a) / max(sum(v * v for v in ref_a), 1e-300)) ** .5
     rms, ref = row['rms'][:3], row['ref_rms'][:3]
     row['pooled_relative_players_1_3'] = (sum(v * v for v in rms) / sum(v * v for v in ref)) ** .5
     return row
@@ -87,6 +97,9 @@ def main(argv=None):
     parser.add_argument('--runs', nargs='+', required=True, type=Path, help='fictitious-play output folders')
     parser.add_argument('--query-states', required=True, type=Path)
     parser.add_argument('--threads', type=int, default=4)
+    parser.add_argument('--allow-incomplete', action='store_true',
+                        help='also compare runs that are not complete (package 20261204c refuses them by default)')
+    add_game_arguments(parser)
     args = parser.parse_args(argv)
     torch.set_num_threads(args.threads)
     if not args.query_states.is_file():
@@ -94,9 +107,10 @@ def main(argv=None):
     args.output.mkdir(parents=True, exist_ok=True)
     started = time.time()
     finest = load_fd(args.fd[-1])
-    general = GameConfig.four_player_crra_general()
+    general = general_game(args)
     if not same_game(finest.game, general):
-        raise ValueError('The finest FD run is not the four-player general CRRA game')
+        raise ValueError(f'The finest FD run is not the four-player general CRRA game expected ({describe(general)}); '
+                         f'the FD run has {describe(finest.game)}')
     saved = torch.load(args.query_states, weights_only=True)
     if saved.get('game') != game_record(finest.game):
         raise ValueError(f'{args.query_states}: query states of another game (or made before package 20261203a, '
@@ -123,8 +137,12 @@ def main(argv=None):
         return torch.cat(out)
 
     a_ref = fd_eval(finest)
+    ACTIVE[:] = [i for i, v in enumerate(a_ref.square().mean(0).sqrt().tolist()) if v > ACTIVE_RMS]
     report = dict(fd_runs=[str(p) for p in args.fd], finest=str(args.fd[-1]),
                   query_states=str(args.query_states), states=int(x_all.shape[0]), low_states=int(low.sum()),
+                  game=dict(ruin_penalty=finest.game.ruin_penalty, ruin_threshold=finest.game.ruin_threshold,
+                            costs=list(finest.game.costs), risk_aversions=list(finest.game.risk_aversions)),
+                  active_players=[i + 1 for i in ACTIVE], active_rms_threshold=ACTIVE_RMS,
                   fd_convergence={}, runs={})
     for path in args.fd[:-1]:
         sol = load_fd(path)
@@ -137,9 +155,15 @@ def main(argv=None):
         config, game, profiles, completed = load_run_profiles(run, every_round=True)
         if config.players != 4:
             raise ValueError(f'{run}: FD references exist only for the four-player game')
-        if config.model != 'crra' or not same_game(finest.game, game.config):
+        if config.model != 'crra':
             raise ValueError(f'{run}: not a general-CRRA fictitious-play run')
+        if not same_game(finest.game, game.config):
+            raise ValueError(f'{run}: a run of another game ({describe(game.config)}); the FD reference has '
+                             f'{describe(finest.game)}')
         status = json.loads((Path(run) / 'report.json').read_text()).get('status')
+        if status != 'complete' and not args.allow_incomplete:
+            raise ValueError(f'{run}: not complete (status {status!r}); compare it once it is complete, or pass '
+                             '--allow-incomplete')
         rows = dict(completed_rounds=completed, status=status, outer_damping=config.outer_damping,
                     pg_step=config.pg_step, sobolev_beta=config.sobolev_beta, actor_form=config.actor_form,
                     sobolev_coordinates=config.sobolev_coordinates,
@@ -179,6 +203,15 @@ def _pct(value):
 
 def write_report(report, output):
     lines = ['# Damped fictitious play (general CRRA) against the four-player FD reference', '',
+             (f"Game: low-wealth penalty M = {report['game']['ruin_penalty']:g} below "
+              f"L = {report['game']['ruin_threshold']:g}." if (report.get('game') or {}).get('ruin_penalty')
+              else 'Game: no low-wealth penalty.')
+             + (f" Costs {'/'.join(format(v, 'g') for v in report['game']['costs'])}, risk aversions "
+                f"{'/'.join(format(v, 'g') for v in report['game']['risk_aversions'])}."
+                if (report.get('game') or {}).get('costs') else '')
+             + (f" FD-active players (FD action RMS above {report['active_rms_threshold']:g}): "
+                f"{', '.join(f'P{i}' for i in report['active_players'])}; \"active\" pools them."
+                if report.get('active_players') is not None else ''), '',
              f"Finest FD run: `{report['finest']}`. Query states: `{report['query_states']}` "
              f"({report['states']} states, {report['low_states']} with some wealth below 0.05), the same states "
              'for every comparison with this FD reference.', '',
@@ -192,8 +225,8 @@ def write_report(report, output):
         lines.append(f"| `{Path(path).name}` | {row['points']} | {row['time_steps']} | {rel} | "
                      f"{_pct(row['actions']['pooled_relative'])} |")
     lines += ['', '## Damped fictitious play against the finest FD run', '',
-              '| Run | Policy | action rel. error (players 1-4) | all | 1-3 | abs. RMS (players 1-4) | low wealth: 1-3 | '
-              't = 0: 1-3 |', '|---|---|---|---:|---:|---|---:|---:|']
+              '| Run | Policy | action rel. error (players 1-4) | all | 1-3 | active | abs. RMS (players 1-4) | '
+              'low wealth: 1-3 | t = 0: 1-3 |', '|---|---|---|---:|---:|---:|---|---:|---:|']
     reference = None
     for run, rows in report['runs'].items():
         for name in rows['policies']:
@@ -219,18 +252,20 @@ def write_report(report, output):
                 ', control variate' if rows.get('sobolev_beta') and rows.get('sobolev_control_variate') else '')
             lines.append(f"| `{Path(run).name}` (eta {rows['outer_damping']:g}{critic}, {rows['completed_rounds']} rounds, "
                          f"{rows['status']}) | {name} | {rel} | {_pct(row['actions']['pooled_relative'])} | "
-                         f"{_pct(row['actions'].get('pooled_relative_players_1_3'))} | {absolute} | "
+                         f"{_pct(row['actions'].get('pooled_relative_players_1_3'))} | "
+                         f"{_pct(row['actions'].get('pooled_relative_active'))} | {absolute} | "
                          f"{_pct(low)} | {_pct(row['actions_t0'].get('pooled_relative_players_1_3'))} |")
     lines += ['', f"FD action RMS on these states (players 1-4): {', '.join(f'{v:.4f}' for v in reference)}."
               if reference else '', '']
     rounds = {run: rows['every_round'] for run, rows in report['runs'].items() if rows.get('every_round')}
     if rounds:
         lines += ['## The mixture profile after every round', '',
-                  '| Run | Round | players 1-3 rel. error | all | P4 abs. RMS |', '|---|---:|---:|---:|---:|']
+                  '| Run | Round | players 1-3 rel. error | active | all | P4 abs. RMS |', '|---|---:|---:|---:|---:|---:|']
         for run, table in rounds.items():
             for name, row in sorted(table.items(), key=lambda item: int(item[0].rsplit('_', 1)[1])):
                 lines.append(f"| `{Path(run).name}` | {name.rsplit('_', 1)[1]} | "
                              f"{_pct(row['actions']['pooled_relative_players_1_3'])} | "
+                             f"{_pct(row['actions'].get('pooled_relative_active'))} | "
                              f"{_pct(row['actions']['pooled_relative'])} | {row['actions']['rms'][3]:.4f} |")
         lines.append('')
     splits = {run: rows['breakdown_final'] for run, rows in report['runs'].items() if rows.get('breakdown_final')}

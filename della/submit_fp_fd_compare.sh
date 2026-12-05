@@ -1,25 +1,33 @@
 #!/usr/bin/env bash
-# Usage: bash della/submit_fp_fd_compare.sh /absolute/NEW_OUTPUT RUN [RUN ...]
-#   Compares four-player CRRA damped runs of this package (absolute paths of their output folders) with the
-#   FD reference of the game of this package (risk aversions 0.2, 0.4, 0.6, 0.8; low-wealth penalty M = 10
-#   below L = 0.2) on its saved query states (initial law lognormal with mean 1 and sd 0.5).
-# Example:
-#   bash della/submit_fp_fd_compare.sh /scratch/gpfs/SIRCAR/yc0570/FiniteAgentGame/fp_fd_compare_crra_g0208_m1s05_pen10_v1 /scratch/gpfs/SIRCAR/yc0570/FiniteAgentGame/fpg4_crra_pen10_eta05_mixed_phys_seed0_v1
+# Usage: bash della/submit_fp_fd_compare.sh [--costs C1,C2,C3,C4] [--risk-aversions G1,G2,G3,G4] M L /absolute/NEW_OUTPUT RUN [RUN ...]
+#   Compares four-player CRRA damped runs (absolute paths of their output folders) with the FD reference of the
+#   general CRRA game with the low-wealth penalty M ((L - x)_+ / L)^4 and the given costs and risk aversions (default
+#   the preset) on its saved query states (initial law lognormal with mean 1 and sd 0.5). File names from
+#   della/game_names.py; the FD runs, the query states and every run must be of that game, and every run complete.
+#   Package 20261204c: the job is named fpfd-<hash of the output>, so comparisons of different games can run at once.
+# Example (preset game of package 20261204a):
+#   bash della/submit_fp_fd_compare.sh 10 0.2 /scratch/gpfs/SIRCAR/yc0570/FiniteAgentGame/fp_fd_compare_crra_g0208_m1s05_pen10_v2 /scratch/gpfs/SIRCAR/yc0570/FiniteAgentGame/fpg4_crra_pen10_eta05_mixed_phys_seed0_v1
 # Read-only on the FD runs and the fictitious-play runs; writes report.json and report.md to OUTPUT.
-# Runs without the penalty are compared with their FD only by package 20261203b (the games differ).
 set -euo pipefail
 FD_ROOT=/scratch/gpfs/SIRCAR/yc0570/FiniteAgentGame
-FD_RUNS=("$FD_ROOT/fd_general_4p_g0208_pen10_p31_m64_v1" "$FD_ROOT/fd_general_4p_g0208_pen10_p41_m64_v1"
-         "$FD_ROOT/fd_general_4p_g0208_pen10_p61_m128_v1")
-QUERY_STATES=$FD_ROOT/fd_query_states_g0208_m1s05_pen10_p61.pt
-usage() { sed -n '2,9p' "$0" >&2; exit 2; }
-[[ $# -ge 2 ]] || usage
-output=$1
-shift
-runs=("$@")
+usage() { sed -n '2,10p' "$0" >&2; exit 2; }
+costs=preset gammas=preset
+while [[ $# -gt 0 && $1 == --* ]]; do
+    case $1 in
+        --costs) [[ $# -ge 2 ]] || usage; costs=$2; shift 2 ;;
+        --risk-aversions) [[ $# -ge 2 ]] || usage; gammas=$2; shift 2 ;;
+        *) usage ;;
+    esac
+done
+[[ $# -ge 4 ]] || usage
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
+read -r M L C G tag FD31 FD41 FD61 QUERY_STATES _ < <(python3 "$root/della/game_names.py" "$FD_ROOT" "$1" "$2" "$costs" "$gammas" names)
+FD_RUNS=("$FD31" "$FD41" "$FD61")
+output=$3
+shift 3
+runs=("$@")
 output=$(python3 - "$output" "$root" "$QUERY_STATES" "${FD_RUNS[@]}" -- "${runs[@]}" <<'PY'
-import sys
+import json, sys
 from pathlib import Path
 raw_output, raw_root, query, *rest = sys.argv[1:]
 split = rest.index('--')
@@ -40,18 +48,26 @@ for path in fd_runs:
 for path in runs:
     if not Path(path).is_absolute() or not (Path(path) / 'checkpoint.pt').is_file():
         raise SystemExit(f'Not a run folder (absolute path with checkpoint.pt): {path}')
+    try:
+        status = json.loads((Path(path) / 'report.json').read_text()).get('status')
+    except (OSError, ValueError):
+        status = None
+    if status != 'complete':
+        raise SystemExit(f'Run not complete (report.json status {status!r}): {path}; compare it once it is complete')
 print(output)
 PY
 )
-if squeue -u "$USER" -h -n fp-fd-compare -o '%i' | grep -q .; then
-    echo 'An fp-fd-compare job is already queued or running; not submitting another.' >&2
-    squeue -u "$USER" -n fp-fd-compare
+name=$(python3 "$root/della/game_names.py" job fpfd "$output")
+if squeue -u "$USER" -h -n "$name" -o '%i' | grep -q .; then
+    echo "A comparison job for this output is already queued or running ($name); not submitting another." >&2
+    squeue -u "$USER" -n "$name"
     exit 3
 fi
 echo "Code: $root"
-echo "Comparison output: $output"
+echo "Game: costs $C, risk aversions $G, low-wealth penalty M = $M below L = $L (tag $tag)"
+echo "Comparison output: $output (job name $name)"
 echo "Runs: ${runs[*]}"
 mkdir -p "$root/logs"
-sbatch --job-name=fp-fd-compare --chdir="$root" --output="$root/logs/fpfd-%j.out" --mem=16G --cpus-per-task=4 \
+sbatch --job-name="$name" --chdir="$root" --output="$root/logs/fpfd-%j.out" --mem=16G --cpus-per-task=4 \
     "$root/della/fp_fd_compare.slurm" "$output" -- --fd "${FD_RUNS[@]}" --runs "${runs[@]}" \
-    --query-states "$QUERY_STATES"
+    --query-states "$QUERY_STATES" --ruin-penalty "$M" --ruin-threshold "$L" --costs "$C" --risk-aversions "$G"

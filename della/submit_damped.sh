@@ -4,7 +4,8 @@
 #            [--actor-latent-weight W] [--exp-near-zero one_sided] [--exp-near-zero-effort E]
 #            [--actor-init constant|perturbed|random] [--exp-loss mixed|poisson] [--monitor-law nash|initial]
 #            [--sobolev-weighting none|cutoff|utility] [--sobolev-cutoff C] [--sobolev-cutoff-power K]
-#            [--sobolev-control-variate] [--resume]
+#            [--sobolev-control-variate] [--ruin-penalty M --ruin-threshold L]
+#            [--costs C1,C2,... --risk-aversions G1,G2,...] [--resume]
 #   MODEL   cara | linear | crra
 #   PLAYERS 4 | 10            (one worker process per player, 1 thread each: PLAYERS CPUs)
 #   ETA     outer damping in (0, 1), e.g. 0.5
@@ -31,6 +32,12 @@
 #   --sobolev-cutoff C --sobolev-cutoff-power K   the cutoff weight (defaults 0.5 and 4; with cutoff only)
 #   --sobolev-control-variate      beta > 0: the critic's own residual (detached) as a control variate of the
 #                                  Sobolev term, physical or log coordinates (default off)
+#   --ruin-penalty M --ruin-threshold L   CRRA: the low-wealth penalty M ((L - x)_+ / L)^4 of the terminal utility
+#                                  (package 20261204b; default the preset, M = 10, L = 0.2; both or neither; 0 0 is
+#                                  the game without the penalty). Its FD reference: della/submit_fd_penalty.sh M L
+#   --costs C1,... --risk-aversions G1,...   CRRA: the costs and risk aversions in (0, 1), one per player, comma-
+#                                  separated (package 20261204c; default the preset; each may be given alone). FD
+#                                  reference: della/submit_fd_penalty.sh --costs ... --risk-aversions ... M L
 # Examples:
 #   bash della/submit_damped.sh cara 10 0.5 40 /scratch/gpfs/SIRCAR/yc0570/FiniteAgentGame/fpd10_cara_eta05_exp_seed0_v1 0 --actor exp
 #   bash della/submit_damped.sh cara 10 0.5 40 /scratch/gpfs/SIRCAR/yc0570/FiniteAgentGame/fpd10_cara_eta05_exp_seed0_v1 0 --actor exp --resume
@@ -41,10 +48,10 @@
 #   bash della/submit_damped.sh cara 10 0.5 60 /scratch/gpfs/SIRCAR/yc0570/FiniteAgentGame/fpp10_cara_seed0_v1 0 --actor exp --exp-loss poisson --actor-init random --sobolev-beta 0.1 --score-validation-games 2048 --score-refresh-games 8192 --monitor-law initial
 #   bash della/submit_damped.sh crra 4 0.5 60 /scratch/gpfs/SIRCAR/yc0570/FiniteAgentGame/fpp4_crra_eta05_cut05k4_seed0_v1 0 --actor exp --exp-loss poisson --actor-init random --sobolev-beta 0.1 --score-validation-games 2048 --score-refresh-games 8192 --monitor-law initial --sobolev-weighting cutoff --sobolev-cutoff 0.5 --sobolev-cutoff-power 4
 # A run pauses cleanly after 11 hours (log: "Paused ... resubmit with --resume"); resubmit the SAME command
-# with --resume (the same --actor, --sobolev-beta, score, weighting, actor-loss and --actor-init options: other values are refused). The script refuses a second job
+# with --resume (the same --actor, --sobolev-beta, score, weighting, actor-loss, --actor-init, --ruin-*, --costs and --risk-aversions options: other values are refused). The script refuses a second job
 # for an output that already has one queued or running.
 set -euo pipefail
-usage() { sed -n '2,45p' "$0" >&2; exit 2; }
+usage() { sed -n '2,52p' "$0" >&2; exit 2; }
 [[ $# -ge 5 ]] || usage
 model=$1 players=$2 eta=$3 rounds=$4 output=$5
 shift 5
@@ -52,6 +59,7 @@ seed=0
 if [[ $# -gt 0 && $1 != --* ]]; then seed=$1; shift; fi
 beta=0 actor=latent resume='' coordinates=physical validation=0 refresh=2048 auxweight=0.3 nearzero=floor nzeffort=0.001
 actorinit=constant exploss=mixed monitorlaw=nash weighting=none cutoff=0.5 cpower=4 cv=no
+rpenalty=preset rthreshold=preset rcosts=preset rgammas=preset
 while [[ $# -gt 0 ]]; do
     case $1 in
         --actor-latent-weight) [[ $# -ge 2 ]] || usage; auxweight=$2; shift 2 ;;
@@ -64,6 +72,10 @@ while [[ $# -gt 0 ]]; do
         --sobolev-cutoff) [[ $# -ge 2 ]] || usage; cutoff=$2; shift 2 ;;
         --sobolev-cutoff-power) [[ $# -ge 2 ]] || usage; cpower=$2; shift 2 ;;
         --sobolev-control-variate) cv=yes; shift ;;
+        --ruin-penalty) [[ $# -ge 2 ]] || usage; rpenalty=$2; shift 2 ;;
+        --ruin-threshold) [[ $# -ge 2 ]] || usage; rthreshold=$2; shift 2 ;;
+        --costs) [[ $# -ge 2 ]] || usage; rcosts=$2; shift 2 ;;
+        --risk-aversions) [[ $# -ge 2 ]] || usage; rgammas=$2; shift 2 ;;
         --sobolev-beta) [[ $# -ge 2 ]] || usage; beta=$2; shift 2 ;;
         --sobolev-coordinates) [[ $# -ge 2 ]] || usage; coordinates=$2; shift 2 ;;
         --score-validation-games) [[ $# -ge 2 ]] || usage; validation=$2; shift 2 ;;
@@ -76,10 +88,35 @@ done
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
 
 # Preflight only: never creates or modifies the output directory.
-read -r output tag < <(python3 - "$model" "$players" "$eta" "$rounds" "$output" "$seed" "$resume" "$root" "$beta" "$actor" "$coordinates" "$validation" "$refresh" "$auxweight" "$nearzero" "$nzeffort" "$actorinit" "$exploss" "$monitorlaw" "$weighting" "$cutoff" "$cpower" "$cv" <<'PY'
+read -r output tag < <(python3 - "$model" "$players" "$eta" "$rounds" "$output" "$seed" "$resume" "$root" "$beta" "$actor" "$coordinates" "$validation" "$refresh" "$auxweight" "$nearzero" "$nzeffort" "$actorinit" "$exploss" "$monitorlaw" "$weighting" "$cutoff" "$cpower" "$cv" "$rpenalty" "$rthreshold" "$rcosts" "$rgammas" <<'PY'
 import hashlib, math, sys
 from pathlib import Path
-model, players, eta, rounds, raw_output, seed, resume, raw_root, beta, actor, coordinates, validation, refresh, auxweight, nearzero, nzeffort, actorinit, exploss, monitorlaw, weighting, cutoff, cpower, cv = sys.argv[1:]
+model, players, eta, rounds, raw_output, seed, resume, raw_root, beta, actor, coordinates, validation, refresh, auxweight, nearzero, nzeffort, actorinit, exploss, monitorlaw, weighting, cutoff, cpower, cv, rpenalty, rthreshold, rcosts, rgammas = sys.argv[1:]
+for flag, text, ok, what in (('--costs', rcosts, lambda v: v > 0, 'finite and positive'),
+                             ('--risk-aversions', rgammas, lambda v: 0 < v < 1, 'in (0, 1)')):
+    if text == 'preset':
+        continue
+    if model != 'crra':
+        raise SystemExit(f'{flag} is for the CRRA model only')
+    try:
+        parts = [float(v) for v in text.split(',')]
+    except ValueError:
+        raise SystemExit(f'{flag}: comma-separated numbers expected, got {text!r}')
+    if len(parts) != int(players) or not all(math.isfinite(v) and ok(v) for v in parts):
+        raise SystemExit(f'{flag}: {players} values, each {what}, expected; got {text!r}')
+if (rpenalty == 'preset') != (rthreshold == 'preset'):
+    raise SystemExit('--ruin-penalty and --ruin-threshold go together (both or neither)')
+if rpenalty != 'preset':
+    if model != 'crra':
+        raise SystemExit('--ruin-penalty and --ruin-threshold are for the CRRA model only')
+    try:
+        penalty, threshold = float(rpenalty), float(rthreshold)
+    except ValueError:
+        raise SystemExit('--ruin-penalty and --ruin-threshold must be numbers')
+    if not (math.isfinite(penalty) and math.isfinite(threshold) and penalty >= 0 and threshold >= 0):
+        raise SystemExit('--ruin-penalty and --ruin-threshold must be finite and nonnegative')
+    if (penalty > 0) != (threshold > 0):
+        raise SystemExit('--ruin-threshold must be positive when --ruin-penalty > 0, and 0 when --ruin-penalty is 0')
 for name, text in (('--actor-latent-weight', auxweight), ('--exp-near-zero-effort', nzeffort),
                    ('--sobolev-cutoff', cutoff), ('--sobolev-cutoff-power', cpower)):
     try:
@@ -168,10 +205,10 @@ fi
 cpus=$players
 memory=$(( players >= 10 ? 20 : 12 ))
 echo "Code: $root"
-echo "Output: $output | model $model | players $players | eta $eta | rounds $rounds | seed $seed | actor $actor | Sobolev beta $beta | coordinates $coordinates | score validation games $validation | score refresh games $refresh | actor label weight $auxweight | exp near-zero $nearzero ($nzeffort) | actor init $actorinit | exp loss $exploss | monitor law $monitorlaw | Sobolev weighting $weighting (cutoff $cutoff, power $cpower) | control variate $cv | resume ${resume:-no}"
+echo "Output: $output | model $model | players $players | eta $eta | rounds $rounds | seed $seed | actor $actor | Sobolev beta $beta | coordinates $coordinates | score validation games $validation | score refresh games $refresh | actor label weight $auxweight | exp near-zero $nearzero ($nzeffort) | actor init $actorinit | exp loss $exploss | monitor law $monitorlaw | Sobolev weighting $weighting (cutoff $cutoff, power $cpower) | control variate $cv | low-wealth penalty M $rpenalty L $rthreshold | costs $rcosts | risk aversions $rgammas | resume ${resume:-no}"
 echo "Job name $name | $cpus CPUs ($players workers x 1 thread), ${memory}G memory, 12 h limit (pauses at 11 h)"
 mkdir -p "$root/logs"
-args=("$model" "$players" "$eta" "$rounds" "$output" "$seed" "$beta" "$actor" "$coordinates" "$validation" "$refresh" "$auxweight" "$nearzero" "$nzeffort" "$actorinit" "$exploss" "$monitorlaw" "$weighting" "$cutoff" "$cpower" "$cv")
+args=("$model" "$players" "$eta" "$rounds" "$output" "$seed" "$beta" "$actor" "$coordinates" "$validation" "$refresh" "$auxweight" "$nearzero" "$nzeffort" "$actorinit" "$exploss" "$monitorlaw" "$weighting" "$cutoff" "$cpower" "$cv" "$rpenalty" "$rthreshold" "$rcosts" "$rgammas")
 [[ -z $resume ]] || args+=("$resume")
 sbatch --job-name="$name" --chdir="$root" --output="$root/logs/fpd-%j.out" --cpus-per-task="$cpus" \
     --mem="${memory}G" "$root/della/damped.slurm" "${args[@]}"

@@ -2,7 +2,8 @@
 
 The game parameters come from GameConfig.four_player_crra_general (the same model as
 `run_crra --model general`; from package 20261203a risk aversions 0.2, 0.4, 0.6, 0.8; from 20261204a the
-low-wealth penalty M = 10 below L = 0.2 in the terminal utility);
+low-wealth penalty M = 10 below L = 0.2 in the terminal utility; from 20261204b --ruin-penalty M and
+--ruin-threshold L set another penalty, recorded in identity.json, so that a resume with other values is refused);
 --players selects a subset (e.g. 0 3 for the two-player validation game). The output directory receives identity.json, layer_XXXXX.pt (float32
 actions and values at t = k T / store_steps), state.pt (float64 checkpoint) and
 summary.json. A run paused by --max-seconds continues with --resume and the same flags.
@@ -23,7 +24,8 @@ import time
 import torch
 
 from finite_player_mining.fd_general import SCHEMES, FDGame, FDGrid, SolveOptions, solve
-from finite_player_mining.model import CRRA_INITIAL_LOG_STD, CRRA_INITIAL_MEDIAN, GameConfig
+from finite_player_mining.model import CRRA_INITIAL_LOG_STD, CRRA_INITIAL_MEDIAN
+from scripts.fd_reference import add_game_arguments, general_game
 
 
 def main():
@@ -44,9 +46,10 @@ def main():
     parser.add_argument('--resume', action='store_true')
     parser.add_argument('--max-seconds', type=float)
     parser.add_argument('--checkpoint-every', type=int, default=8)
+    add_game_arguments(parser)
     args = parser.parse_args()
     torch.set_num_threads(args.threads)
-    config = GameConfig.four_player_crra_general(args.initial_median, args.initial_log_std)
+    config = general_game(args, args.initial_median, args.initial_log_std)
     game = FDGame.from_game_config(config, args.players)
     grid = FDGrid(math.log(args.x_min), math.log(args.x_max), args.points, args.time_steps)
     options = SolveOptions(scheme=args.scheme, store_steps=args.store_steps, chunk=args.chunk)
