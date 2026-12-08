@@ -64,6 +64,20 @@ The games of §2:
 In the ten-player games costs and risk aversions both rise with the miner's index, so costlier miners are more risk
 averse. §2.3 adds five other four-player CRRA games.
 
+Under CARA and linear utility the Nash equilibrium is constant in time and wealth: it is the equilibrium of a static
+contest. With $`\theta_i=\gamma_ic_i/(\lambda(1-e^{-\gamma_ir}))`$ (CARA) or $`\theta_i=c_i/(\lambda r)`$ (linear),
+
+```math
+a_i^*=A\,(1-\theta_iA)_+,\qquad A=\sum_ja_j^*=\frac{m-1}{\sum_{j\ \text{active}}\theta_j},
+```
+
+where the $`m`$ active miners are those with $`\theta_iA<1\text{.}`$ The Nash efforts:
+
+| Miner | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8–10 | Total $`A`$ |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| CARA | 0.976 | 0.812 | 0.644 | 0.472 | 0.297 | 0.117 | 0 | 0 | 3.32 |
+| linear | 0.975 | 0.825 | 0.675 | 0.525 | 0.375 | 0.225 | 0.075 | 0 | 3.67 |
+
 ## 1. Method
 
 ### 1.1 Overview
@@ -201,7 +215,7 @@ Seed 0 (unless marked) and the settings of §1, 60 rounds.
 
 | | CARA | linear |
 |---|---|---|
-| held-out error: final / previous round / last best responses | **0.341%** / 0.286% / 0.425% | **0.423%** / 0.482% / 0.476% |
+| held-out error | **0.341%** | **0.423%** |
 | monitor states: round 1 / first round below 5% / below 1% / rounds 51–60 mean (range) | 139% / 10 / 14 / 0.34% (0.24–0.45%) | 132% / 27 / 33 / 0.38% (0.31–0.46%) |
 | active set | 99.995% | 99.983% |
 | final probes, active miners: largest gain (none significant) | $`6.7\times10^{-5}`$ | $`2.5\times10^{-4}`$ |
@@ -281,7 +295,7 @@ The FD's own error is about 1.9%.
 
 | | Sobolev critic | value only ($`\beta=0`$) |
 |---|---|---|
-| error vs FD: final / previous round / last best responses | **2.39%** / 2.29% / 2.63% | 4.70% / 4.42% / 5.11% |
+| error vs FD | **2.39%** | 4.70% |
 | per round: first round below 5% / below 3% / rounds 51–60 mean (range) | 10 / 20 / 2.53% (2.29–2.92%) | 10 / – / 4.32% (4.14–4.70%) |
 | final probes, miners 1–3 | none significant | none significant |
 | acceptance-test rejections | 2 of 240 | 2 of 240 |
