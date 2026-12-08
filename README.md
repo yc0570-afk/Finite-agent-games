@@ -12,8 +12,6 @@ CRRA against a finite-difference (FD) solution of the HJB system.
    on realized costs, and the actor moves halfway to the pointwise minimizer of the Hamiltonian.
 3. Exponential actor $`q=e^f`$ from a random start: positive and smooth, with a nonzero gradient at every effort level.
 4. Sobolev critic: fitted on values and, through a score-based identity, on gradients.
-5. The reference solutions (analytic Nash, FD equilibrium) are used only to score the result: they are never a
-   label, a target or a monitor state.
 
 **Results** ([§2](#2-results))
 
@@ -54,23 +52,21 @@ properties and how much it changes the game: §2.2). The simulator holds the
 spending rate $`u_i=c_ia_i/X_i`$ fixed over each time step, $`X_i\leftarrow X_ie^{-u_i\Delta t},`$ so wealth stays
 positive.
 
-Ten players: costs evenly spaced in $`[0.2,0.3],`$ risk aversions evenly spaced in $`[0.25,0.75]`$ (CARA) or $`[0.2,0.8]`$
-(CRRA), costlier miners more risk averse. In the Nash equilibrium miners 1–6 mine under CARA and miners 1–7 under
-linear utility.
+The games of §2:
 
-Four players, CRRA (game C): costs 0.2, 0.3, 0.25, 0.65 and risk aversions 0.2, 0.4, 0.6, 0.8. In the FD equilibrium
-miners 1–3 mine and miner 4 barely does (effort RMS $`10^{-4}`$). §2.3 adds five other cost and risk-aversion
-structures.
+| Utility | Players | Costs $`c_i`$ | Risk aversions $`\gamma_i`$ | Active miners at the reference equilibrium |
+|---|---|---|---|---|
+| CARA | 10 | 0.2 to 0.3, evenly spaced | 0.25 to 0.75, evenly spaced | 1–6 (analytic Nash) |
+| linear | 10 | 0.2 to 0.3, evenly spaced | none (risk neutral) | 1–7 (analytic Nash) |
+| CRRA | 10 | 0.2 to 0.3, evenly spaced | 0.2 to 0.8, evenly spaced | no reference solution (§2.4) |
+| CRRA (game C) | 4 | 0.2, 0.3, 0.25, 0.65 | 0.2, 0.4, 0.6, 0.8 | 1–3 (FD equilibrium); miner 4 barely mines, effort RMS $`10^{-4}`$ |
+
+In the ten-player games costs and risk aversions both rise with the miner's index, so costlier miners are more risk
+averse. §2.3 adds five other four-player CRRA games.
 
 ## 1. Method
 
 ### 1.1 Overview
-
-Training uses only the simulator, the terminal costs and the critic. Options: `--actor exp --actor-latent-weight 0.03
---exp-near-zero one_sided --actor-init random --sobolev-beta 0.1 --score-validation-games 2048
---score-refresh-games 8192 --monitor-law initial`, 60 rounds, the same for every game (`--model cara|linear|crra`,
-`--players 4|10`; other four-player CRRA games through `--costs` and `--risk-aversions`); code in
-`finite_player_mining/`.
 
 ![Algorithm flowchart](figures/fig1_algorithm_flowchart.png)
 
