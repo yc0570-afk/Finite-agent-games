@@ -83,8 +83,14 @@ of §1.4.
 H_i(a)=-c_i\,a\,G_{ii}+\lambda\,\frac{a\,Z_{ii}+E}{a+B},\qquad B=\sum_{j\ne i}a_j,\quad E=\sum_{j\ne i}a_jZ_{ij}\text{.}
 ```
 
-With $`p=-c_iG_{ii}`$ and $`Q=\lambda(E-B\,Z_{ii}),`$ the stationary point is $`\hat a=\sqrt{Q/p}-B`$ when $`B,p,Q>0;`$
-the minimizer over $`a\ge0`$ is $`\max(\hat a,0)\text{.}`$
+With $`p=-c_iG_{ii}`$ and $`Q=\lambda(E-B\,Z_{ii})=\lambda\sum_{j\ne i}a_j(Z_{ij}-Z_{ii}),`$ splitting the fraction gives
+
+```math
+H_i(a)=p\,a+\lambda Z_{ii}+\frac{Q}{a+B},\qquad H_i'(a)=p-\frac{Q}{(a+B)^2},\qquad H_i''(a)=\frac{2Q}{(a+B)^3}\text{.}
+```
+
+When $`B,p,Q>0,`$ $`H_i`$ is convex and its stationary point solves $`(a+B)^2=Q/p,`$ so $`\hat a=\sqrt{Q/p}-B;`$ the
+minimizer over $`a\ge0`$ is $`\max(\hat a,0)\text{.}`$
 
 **3. Target.** $`q=\max(0,(1-\alpha)\,a+\alpha\,\hat a)`$ with $`\alpha=0.5\text{:}`$ halfway to the stationary
 point, cut at zero. It never increases $`H_i,`$ which is convex in $`a,`$ and it is a preconditioned projected
