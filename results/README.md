@@ -6,8 +6,8 @@ run's `fp_summary.md`: settings, one row per round, acceptance tests, final accu
 previous-round and last-best-response errors, the error after every round and a breakdown by player and wealth. The
 full `report.json` and `checkpoint.pt` files stay on Della (`/scratch/gpfs/SIRCAR/yc0570/FiniteAgentGame/<run>`).
 
-Exp actor from a random start with the loss of README §1.3, Sobolev critic ($`\beta=0.1`$, validated score fits) unless
-marked, monitor states from a constant profile, damped fictitious play with $`\eta=0.5`$, 60 rounds, seed 0 unless marked.
+Exp actor from a random start with the loss of README §1.3, Sobolev critic ($`\beta=0.1,`$ validated score fits) unless
+marked, monitor states from a constant profile, damped fictitious play with $`\eta=0.5,`$ 60 rounds, seed 0 unless marked.
 
 ## CARA and linear, ten players
 
@@ -18,7 +18,7 @@ marked, monitor states from a constant profile, damped fictitious play with $`\e
 
 ## CRRA, four players
 
-Games A–F of README §2.3; penalty $`M=10`$, $`L=0.2`$ unless marked.
+Games A–F of README §2.3; penalty $`M=10,`$ $`L=0.2`$ unless marked.
 
 | Run | Game | Critic | Error vs FD | FD comparison | Training |
 |---|---|---|---:|---|---:|
@@ -40,5 +40,5 @@ No FD reference; README §2.4.
 
 | Run | Penalty | Significant final probes | Training |
 |---|---|---|---:|
-| [`fpg10_crra_pen10_eta05_mixed_phys_seed0_v1`](runs/fpg10_crra_pen10_eta05_mixed_phys_seed0_v1/fp_summary.md) | $`M=10`$, $`L=0.2`$ | P2, P6 | 14.3 h |
+| [`fpg10_crra_pen10_eta05_mixed_phys_seed0_v1`](runs/fpg10_crra_pen10_eta05_mixed_phys_seed0_v1/fp_summary.md) | $`M=10,`$ $`L=0.2`$ | P2, P6 | 14.3 h |
 | [`fpg10_crra_eta05_mixed_phys_seed0_v1`](runs/fpg10_crra_eta05_mixed_phys_seed0_v1/fp_summary.md) | none | P5, P8 | 14.0 h |
