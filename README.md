@@ -1,12 +1,12 @@
 # Finite-player mining games: damped fictitious play with neural best responses
 
-Approximate Nash equilibria of an N-player continuous-time mining game with CARA, risk-neutral (linear) and CRRA
+Approximate Nash equilibria of an $`N`$-player continuous-time mining game with CARA, risk-neutral (linear) and CRRA
 utilities, all computed with the same algorithm. CARA and linear are checked against the analytic Nash, four-player
 CRRA against a finite-difference (FD) solution of the HJB system.
 
 **Method** ([§1](#1-method))
 
-1. Damped simultaneous fictitious play, η = 0.5, 60 rounds: all players best-respond to the same profile and move
+1. Damped simultaneous fictitious play, $`\eta=0.5`$, 60 rounds: all players best-respond to the same profile and move
    together. Its fixed points are the Nash equilibria, and a linearization at the Nash point gives the damping threshold.
 2. Best responses by a model-based actor–critic: the critic evaluates the current policy by Monte Carlo regression
    on realized costs, and the actor moves halfway to the pointwise minimizer of the Hamiltonian.
@@ -31,7 +31,7 @@ CRRA against a finite-difference (FD) solution of the HJB system.
 
 ## 0. The game
 
-- N miners with wealth $`X_i(t)`$, $`t\in[0,T]`$, $`T=1`$. Miner $`i`$ chooses an effort $`a_i(t,X)\ge0`$, a feedback on time
+- $`N`$ miners with wealth $`X_i(t)`$, $`t\in[0,T]`$, $`T=1`$. Miner $`i`$ chooses an effort $`a_i(t,X)\ge0`$, a feedback on time
   and the whole wealth vector, and pays for it: $`dX_i=-c_i\,a_i\,dt`$.
 - Blocks arrive at rate $`\lambda=2`$; each goes to miner $`i`$ with probability $`a_i/\sum_j a_j`$ and raises the winner's
   wealth by $`r=0.5`$.
@@ -54,7 +54,7 @@ properties and how much it changes the game: §2.2). The simulator holds the
 spending rate $`u_i=c_ia_i/X_i`$ fixed over each time step, $`X_i\leftarrow X_ie^{-u_i\Delta t}`$, so wealth stays
 positive.
 
-Ten players: costs evenly spaced in [0.2, 0.3], risk aversions evenly spaced in [0.25, 0.75] (CARA) or [0.2, 0.8]
+Ten players: costs evenly spaced in $`[0.2,0.3]`$, risk aversions evenly spaced in $`[0.25,0.75]`$ (CARA) or $`[0.2,0.8]`$
 (CRRA), costlier miners more risk averse. In the Nash equilibrium miners 1–6 mine under CARA and miners 1–7 under
 linear utility.
 
@@ -74,7 +74,7 @@ Training uses only the simulator, the terminal costs and the critic. Options: `-
 
 ![Algorithm flowchart](figures/fig1_algorithm_flowchart.png)
 
-### 1.2 Best response of player i
+### 1.2 Best response of player $`i`$
 
 Against frozen rivals, repeat steps 1–4:
 
@@ -127,12 +127,12 @@ response is then accepted unless it costs more than the previous one by more tha
   ```
   The label term $`\ell`$ gives a gradient where the effort term's, proportional to $`a`$, is small:
   $`\ell=(f-f^{\ast})^2`$ with $`f^{\ast}=\log\mathrm{clip}(y,10^{-4},50)`$ when $`y>10^{-3}`$, and the one-sided
-  $`\ell=[f-\log10^{-3}]_+^2`$ when $`y\le10^{-3}`$, which only asks for effort ≤ $`10^{-3}`$.
+  $`\ell=[f-\log10^{-3}]_+^2`$ when $`y\le10^{-3}`$, which only asks for $`a(f)\le10^{-3}`$.
 
 ### 1.4 Critic
 
 The critic's residual $`R=(T-t)N`$ has label $`Y-g`$: the realized terminal cost minus the terminal cost at the current
-state. The best response uses the critic's derivatives, so the loss is MSE $`+\,\beta S`$, β = 0.1, with
+state. The best response uses the critic's derivatives, so the loss is $`\mathrm{MSE}+\beta S`$, $`\beta=0.1`$, with
 
 ```math
 S=\mathbb E\big[\,|\nabla R|^2+2\,(Y-g)\,(\Delta R+\nabla R\cdot s)\,\big],\qquad s=\nabla_x\log p_t(x).
@@ -154,14 +154,14 @@ In round $`k+1`$ every player computes a best response to the same frozen profil
 ```
 
 The mixture is stored exactly as an ensemble of past best responses (members below weight $`10^{-4}`$ dropped, at most
-14). For every η the fixed points are the Nash equilibria.
+14). For every $`\eta`$ the fixed points are the Nash equilibria.
 
 Linearization at the Nash point (fixed active set):
 - The best-response Jacobian is $`J=D(\mathbf 1\mathbf 1^\top-I)`$, $`d_i=\frac{2\phi_i-1}{2(1-\phi_i)}`$, with $`\phi_i`$
   the equilibrium share. With ten players its spectral radius is 1.96 (CARA) and 2.46 (linear), with a negative leading
   eigenvalue, so the undamped iteration oscillates.
 - The damped eigenvalues are $`1-\eta+\eta\mu`$: locally stable iff $`\eta<2/(1-\mu_{\min})`$ (CARA 0.676, linear
-  0.578), fastest at $`\eta^{\ast}`$ = 0.574 (CARA) and 0.503 (linear). At η = 0.5 the local rate is 0.735 and 0.741.
+  0.578), fastest at $`\eta^{\ast}=0.574`$ (CARA) and 0.503 (linear). At $`\eta=0.5`$ the local rate is 0.735 and 0.741.
 - Near the Nash point, best-response errors are amplified by $`\eta/(1-\rho_\eta)=1/(1-\mu_{\max})\approx1.9`$ for
   $`\eta\le\eta^{\ast}`$.
 
@@ -191,7 +191,7 @@ Seed 0 (unless marked) and the settings of §1, 60 rounds.
 | held-out error: final / previous round / last best responses | **0.341%** / 0.286% / 0.425% | **0.423%** / 0.482% / 0.476% |
 | monitor states: round 1 / first round below 5% / below 1% / rounds 51–60 mean (range) | 139% / 10 / 14 / 0.34% (0.24–0.45%) | 132% / 27 / 33 / 0.38% (0.31–0.46%) |
 | active set | 99.995% | 99.983% |
-| final probes, active miners: largest gain (none significant) | 6.7e-5 | 2.5e-4 |
+| final probes, active miners: largest gain (none significant) | $`6.7\times10^{-5}`$ | $`2.5\times10^{-4}`$ |
 | acceptance-test rejections | 0 | 0 |
 | training / final evaluation | 8.7 h / 0.5 h | 11.3 h / 0.5 h |
 
@@ -266,7 +266,7 @@ FD equilibrium with the penalty against FD equilibrium without it, on the same 6
 
 The FD's own error is about 1.9%.
 
-| | Sobolev critic | value only (β = 0) |
+| | Sobolev critic | value only ($`\beta=0`$) |
 |---|---|---|
 | error vs FD: final / previous round / last best responses | **2.39%** / 2.29% / 2.63% | 4.70% / 4.42% / 5.11% |
 | per round: first round below 5% / below 3% / rounds 51–60 mean (range) | 10 / 20 / 2.53% (2.29–2.92%) | 10 / – / 4.32% (4.14–4.70%) |
