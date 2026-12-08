@@ -10,7 +10,7 @@ CRRA against a finite-difference (FD) solution of the HJB system.
    together. Its fixed points are the Nash equilibria, and a linearization at the Nash point gives the damping threshold.
 2. Best responses by a model-based actor–critic: the critic evaluates the current policy by Monte Carlo regression
    on realized costs, and the actor moves halfway to the pointwise minimizer of the Hamiltonian.
-3. Exponential actor $q=e^f$ from a random start: positive and smooth, with a nonzero gradient at every effort level.
+3. Exponential actor $`q=e^f`$ from a random start: positive and smooth, with a nonzero gradient at every effort level.
 4. Sobolev critic: fitted on values and, through a score-based identity, on gradients.
 5. The reference solutions (analytic Nash, FD equilibrium) are used only to score the result: they are never a
    label, a target or a monitor state.
@@ -22,7 +22,7 @@ CRRA against a finite-difference (FD) solution of the HJB system.
 - Four players, CRRA with a low-wealth penalty: 2.39% against the FD equilibrium, whose own error is about 1.9%, and
   2.0–3.5% over six equilibrium structures.
 - Ten players, CRRA: no significant gain in the last ten rounds; final probes find cost reductions of about
-  $2\times10^{-3}$ for two of the ten miners.
+  $`2\times10^{-3}`$ for two of the ten miners.
 
 **Contents.** [§0 Game](#0-the-game) · [§1 Method](#1-method) · [§2 Results](#2-results) ·
 [Results index](results/README.md)
@@ -31,23 +31,27 @@ CRRA against a finite-difference (FD) solution of the HJB system.
 
 ## 0. The game
 
-- N miners with wealth $X_i(t)$, $t\in[0,T]$, $T=1$. Miner $i$ chooses an effort $a_i(t,X)\ge0$, a feedback on time
-  and the whole wealth vector, and pays for it: $dX_i=-c_i\,a_i\,dt$.
-- Blocks arrive at rate $\lambda=2$; each goes to miner $i$ with probability $a_i/\sum_j a_j$ and raises the winner's
-  wealth by $r=0.5$.
-- Each miner minimizes $\mathbb E[g_i(X_i(T))]$.
+- N miners with wealth $`X_i(t)`$, $`t\in[0,T]`$, $`T=1`$. Miner $`i`$ chooses an effort $`a_i(t,X)\ge0`$, a feedback on time
+  and the whole wealth vector, and pays for it: $`dX_i=-c_i\,a_i\,dt`$.
+- Blocks arrive at rate $`\lambda=2`$; each goes to miner $`i`$ with probability $`a_i/\sum_j a_j`$ and raises the winner's
+  wealth by $`r=0.5`$.
+- Each miner minimizes $`\mathbb E[g_i(X_i(T))]`$.
 
-| Utility | Terminal cost $g_i(x)$ | Initial wealth | Reference solution |
+| Utility | Terminal cost $`g_i(x)`$ | Initial wealth | Reference solution |
 |---|---|---|---|
-| CARA | $e^{-\gamma_i x}/\gamma_i$ | $N(1,0.5^2)$ | analytic Nash (constant efforts) |
-| linear | $-x$ | $N(1,0.5^2)$ | analytic Nash (constant efforts) |
-| CRRA | $-\tilde U_i(x)$, below | lognormal, mean 1, sd 0.5 | FD solution (four players) |
+| CARA | $`e^{-\gamma_i x}/\gamma_i`$ | $`N(1,0.5^2)`$ | analytic Nash (constant efforts) |
+| linear | $`-x`$ | $`N(1,0.5^2)`$ | analytic Nash (constant efforts) |
+| CRRA | $`-\tilde U_i(x)`$, below | lognormal, mean 1, sd 0.5 | FD solution (four players) |
 
 CRRA uses the power utility of Li, Reppen and Sircar with a low-wealth penalty:
-$$\tilde U_i(x)=\frac{x^{1-\gamma_i}-1}{1-\gamma_i}-M\Big(\frac{(L-x)_+}{L}\Big)^4,\qquad \gamma_i\in(0,1),\quad M=10,\quad L=0.2.$$
-Above $L$ it is the power utility; below $L$ the quartic term makes ending poor costly (why the penalty, its
+
+```math
+\tilde U_i(x)=\frac{x^{1-\gamma_i}-1}{1-\gamma_i}-M\Big(\frac{(L-x)_+}{L}\Big)^4,\qquad \gamma_i\in(0,1),\quad M=10,\quad L=0.2.
+```
+
+Above $`L`$ it is the power utility; below $`L`$ the quartic term makes ending poor costly (why the penalty, its
 properties and how much it changes the game: §2.2). The simulator holds the
-spending rate $u_i=c_ia_i/X_i$ fixed over each time step, $X_i\leftarrow X_ie^{-u_i\Delta t}$, so wealth stays
+spending rate $`u_i=c_ia_i/X_i`$ fixed over each time step, $`X_i\leftarrow X_ie^{-u_i\Delta t}`$, so wealth stays
 positive.
 
 Ten players: costs evenly spaced in [0.2, 0.3], risk aversions evenly spaced in [0.25, 0.75] (CARA) or [0.2, 0.8]
@@ -55,7 +59,7 @@ Ten players: costs evenly spaced in [0.2, 0.3], risk aversions evenly spaced in 
 linear utility.
 
 Four players, CRRA (game C): costs 0.2, 0.3, 0.25, 0.65 and risk aversions 0.2, 0.4, 0.6, 0.8. In the FD equilibrium
-miners 1–3 mine and miner 4 barely does (effort RMS $10^{-4}$). §2.3 adds five other cost and risk-aversion
+miners 1–3 mine and miner 4 barely does (effort RMS $`10^{-4}`$). §2.3 adds five other cost and risk-aversion
 structures.
 
 ## 1. Method
@@ -74,54 +78,68 @@ Training uses only the simulator, the terminal costs and the critic. Options: `-
 
 Against frozen rivals, repeat steps 1–4:
 
-1. **Critic.** $V_i(t,x)=g_i(x_i)+(T-t)\,N_i(t,x)$, fitted on the realized terminal costs of fresh games with the loss
+1. **Critic.** $`V_i(t,x)=g_i(x_i)+(T-t)\,N_i(t,x)`$, fitted on the realized terminal costs of fresh games with the loss
    of §1.4.
-2. **Hamiltonian.** With $G_{ii}=\partial_{x_i}V_i$, $Z_{ij}=V_i(x+re_j)-V_i(x)$ and rival efforts frozen,
-   $$H_i(a)=-c_i\,a\,G_{ii}+\lambda\,\frac{a\,Z_{ii}+E}{a+B},\qquad B=\sum_{j\ne i}a_j,\quad E=\sum_{j\ne i}a_jZ_{ij}.$$
-   With $p=-c_iG_{ii}$ and $Q=\lambda(E-B\,Z_{ii})$, the stationary point is $\hat a=\sqrt{Q/p}-B$ when $B,p,Q>0$;
-   the minimizer over $a\ge0$ is $\max(\hat a,0)$.
-3. **Target.** $q=\max\big(0,(1-\alpha)\,a+\alpha\,\hat a\big)$ with $\alpha=0.5$: halfway to the stationary
-   point, cut at zero. It never increases $H_i$, which is convex in $a$, and it is a preconditioned projected
+2. **Hamiltonian.** With $`G_{ii}=\partial_{x_i}V_i`$, $`Z_{ij}=V_i(x+re_j)-V_i(x)`$ and rival efforts frozen,
+   ```math
+   H_i(a)=-c_i\,a\,G_{ii}+\lambda\,\frac{a\,Z_{ii}+E}{a+B},\qquad B=\sum_{j\ne i}a_j,\quad E=\sum_{j\ne i}a_jZ_{ij}.
+   ```
+   With $`p=-c_iG_{ii}`$ and $`Q=\lambda(E-B\,Z_{ii})`$, the stationary point is $`\hat a=\sqrt{Q/p}-B`$ when $`B,p,Q>0`$;
+   the minimizer over $`a\ge0`$ is $`\max(\hat a,0)`$.
+3. **Target.** $`q=\max\big(0,(1-\alpha)\,a+\alpha\,\hat a\big)`$ with $`\alpha=0.5`$: halfway to the stationary
+   point, cut at zero. It never increases $`H_i`$, which is convex in $`a`$, and it is a preconditioned projected
    policy-gradient step:
-   $$q=\max\big(0,\,a-\alpha\,\kappa(a)\,\partial_aH_i(a)\big),\qquad \kappa(a)=\frac{(a+B)^2}{p\,(a+\hat a+2B)}>0.$$
-   Rows with $Q\le0$, $p\le0$ or no active rival are handled separately.
+   ```math
+   q=\max\big(0,\,a-\alpha\,\kappa(a)\,\partial_aH_i(a)\big),\qquad \kappa(a)=\frac{(a+B)^2}{p\,(a+\hat a+2B)}>0.
+   ```
+   Rows with $`Q\le0`$, $`p\le0`$ or no active rival are handled separately.
 4. **Actor.** Fit the actor to the targets (§1.3).
 
-Let $J_i(\pi)=\mathbb E[g_i(X_i(T))]$ under the profile $\pi$ and $V_i^\pi$ its value, with the rivals frozen.
-For any other policy $\pi_i'$ of player $i$ (profile $\pi'$),
-$$J_i(\pi')-J_i(\pi)=\mathbb E\int_0^T\Big[H_i\big(t,X^{\pi'}_t,\pi_i';V_i^\pi\big)-H_i\big(t,X^{\pi'}_t,\pi_i;V_i^\pi\big)\Big]\,dt,$$
-where $H_i(t,x,a;V)$ is the Hamiltonian of step 2 at the state $(t,x)$, computed from $V$. So lowering $H_i$ at
+Let $`J_i(\pi)=\mathbb E[g_i(X_i(T))]`$ under the profile $`\pi`$ and $`V_i^\pi`$ its value, with the rivals frozen.
+For any other policy $`\pi_i'`$ of player $`i`$ (profile $`\pi'`$),
+
+```math
+J_i(\pi')-J_i(\pi)=\mathbb E\int_0^T\Big[H_i\big(t,X^{\pi'}_t,\pi_i';V_i^\pi\big)-H_i\big(t,X^{\pi'}_t,\pi_i;V_i^\pi\big)\Big]\,dt,
+```
+
+where $`H_i(t,x,a;V)`$ is the Hamiltonian of step 2 at the state $`(t,x)`$, computed from $`V`$. So lowering $`H_i`$ at
 every state lowers the cost, and the target does that. To first order this is the policy gradient:
-$\delta J_i/\delta\pi_i(t,x)=\partial_aH_i\big(t,x,\pi_i(t,x);V_i^\pi\big)$ in the $L^2$ product weighted by the state
+$`\delta J_i/\delta\pi_i(t,x)=\partial_aH_i\big(t,x,\pi_i(t,x);V_i^\pi\big)`$ in the $`L^2`$ product weighted by the state
 density. The actor takes a damped policy-improvement step instead of a small gradient step, because the scale of
-$\partial_aH_i$ varies strongly across states.
+$`\partial_aH_i`$ varies strongly across states.
 
 The search stops when the policy on the monitor states stops moving (last 5 inner rounds against the 5 before,
 relative to the round-to-round noise; 20–100 inner rounds in the first outer round, 10–60 later). The new best
-response is then accepted unless it costs more than the previous one by more than $\max(3\,\mathrm{SE},\,0.1\%)$ on
+response is then accepted unless it costs more than the previous one by more than $`\max(3\,\mathrm{SE},\,0.1\%)`$ on
 4,096 paired games, or a cost explodes.
 
 ### 1.3 Actor
 
-- **Output.** $q=\exp(\min(f,\log 50))$, the effort. It is positive without a projection and $a'(f)=a>0$, so a player
-  whose effort has fallen still gets a gradient. Under CRRA $q$ is the spending rate $c_ia/x_i$ and the effort is
-  $q\,x_i/c_i$; the label term below is then written for the spending rate.
-- **Random start.** The initial policy is $f=N(t,x)$, a network at its random initialization. For seed 0 the ten
+- **Output.** $`q=\exp(\min(f,\log 50))`$, the effort. It is positive without a projection and $`a'(f)=a>0`$, so a player
+  whose effort has fallen still gets a gradient. Under CRRA $`q`$ is the spending rate $`c_ia/x_i`$ and the effort is
+  $`q\,x_i/c_i`$; the label term below is then written for the spending rate.
+- **Random start.** The initial policy is $`f=N(t,x)`$, a network at its random initialization. For seed 0 the ten
   players' mean initial efforts range from 0.32 to 3.54 (total 11.8; the Nash totals are
   3.32 for CARA and 3.67 for linear).
-- **Loss.** With $y$ the effort target and $\sigma$ the RMS of the targets (at least 0.05),
-  $$L(f)=\frac{(a(f)-y)^2}{\sigma^2}+0.03\,\ell(f).$$
-  The label term $\ell$ gives a gradient where the effort term's, proportional to $a$, is small:
-  $\ell=(f-f^{\ast})^2$ with $f^{\ast}=\log\mathrm{clip}(y,10^{-4},50)$ when $y>10^{-3}$, and the one-sided
-  $\ell=[f-\log10^{-3}]_+^2$ when $y\le10^{-3}$, which only asks for effort ≤ $10^{-3}$.
+- **Loss.** With $`y`$ the effort target and $`\sigma`$ the RMS of the targets (at least 0.05),
+  ```math
+  L(f)=\frac{(a(f)-y)^2}{\sigma^2}+0.03\,\ell(f).
+  ```
+  The label term $`\ell`$ gives a gradient where the effort term's, proportional to $`a`$, is small:
+  $`\ell=(f-f^{\ast})^2`$ with $`f^{\ast}=\log\mathrm{clip}(y,10^{-4},50)`$ when $`y>10^{-3}`$, and the one-sided
+  $`\ell=[f-\log10^{-3}]_+^2`$ when $`y\le10^{-3}`$, which only asks for effort ≤ $`10^{-3}`$.
 
 ### 1.4 Critic
 
-The critic's residual $R=(T-t)N$ has label $Y-g$: the realized terminal cost minus the terminal cost at the current
-state. The best response uses the critic's derivatives, so the loss is MSE $+\,\beta S$, β = 0.1, with
-$$S=\mathbb E\big[\,|\nabla R|^2+2\,(Y-g)\,(\Delta R+\nabla R\cdot s)\,\big],\qquad s=\nabla_x\log p_t(x).$$
-Integration by parts (exact score, vanishing boundary terms) gives $S=\mathbb E|\nabla R-\nabla h|^2-\mathbb E|\nabla h|^2$
-with $h=\mathbb E[Y-g\mid t,x]$: over an unrestricted function class the minimizer is the same as for the MSE, and the
+The critic's residual $`R=(T-t)N`$ has label $`Y-g`$: the realized terminal cost minus the terminal cost at the current
+state. The best response uses the critic's derivatives, so the loss is MSE $`+\,\beta S`$, β = 0.1, with
+
+```math
+S=\mathbb E\big[\,|\nabla R|^2+2\,(Y-g)\,(\Delta R+\nabla R\cdot s)\,\big],\qquad s=\nabla_x\log p_t(x).
+```
+
+Integration by parts (exact score, vanishing boundary terms) gives $`S=\mathbb E|\nabla R-\nabla h|^2-\mathbb E|\nabla h|^2`$
+with $`h=\mathbb E[Y-g\mid t,x]`$: over an unrestricted function class the minimizer is the same as for the MSE, and the
 term adds gradient information.
 
 The score is learned per player by implicit score matching, refitted at the start of each search on 8,192 games,
@@ -129,19 +147,23 @@ validated on 2,048 independent games (best network kept) and frozen during the s
 
 ### 1.5 Outer iteration
 
-In round $k+1$ every player computes a best response to the same frozen profile $\pi^k$, in parallel, and then
-$$\pi_i^{k+1}=(1-\eta)\,\pi_i^k+\eta\,\mathrm{BR}_i^{k+1},\qquad \eta=0.5.$$
-The mixture is stored exactly as an ensemble of past best responses (members below weight $10^{-4}$ dropped, at most
+In round $`k+1`$ every player computes a best response to the same frozen profile $`\pi^k`$, in parallel, and then
+
+```math
+\pi_i^{k+1}=(1-\eta)\,\pi_i^k+\eta\,\mathrm{BR}_i^{k+1},\qquad \eta=0.5.
+```
+
+The mixture is stored exactly as an ensemble of past best responses (members below weight $`10^{-4}`$ dropped, at most
 14). For every η the fixed points are the Nash equilibria.
 
 Linearization at the Nash point (fixed active set):
-- The best-response Jacobian is $J=D(\mathbf 1\mathbf 1^\top-I)$, $d_i=\frac{2\phi_i-1}{2(1-\phi_i)}$, with $\phi_i$
+- The best-response Jacobian is $`J=D(\mathbf 1\mathbf 1^\top-I)`$, $`d_i=\frac{2\phi_i-1}{2(1-\phi_i)}`$, with $`\phi_i`$
   the equilibrium share. With ten players its spectral radius is 1.96 (CARA) and 2.46 (linear), with a negative leading
   eigenvalue, so the undamped iteration oscillates.
-- The damped eigenvalues are $1-\eta+\eta\mu$: locally stable iff $\eta<2/(1-\mu_{\min})$ (CARA 0.676, linear
-  0.578), fastest at $\eta^{\ast}$ = 0.574 (CARA) and 0.503 (linear). At η = 0.5 the local rate is 0.735 and 0.741.
-- Near the Nash point, best-response errors are amplified by $\eta/(1-\rho_\eta)=1/(1-\mu_{\max})\approx1.9$ for
-  $\eta\le\eta^{\ast}$.
+- The damped eigenvalues are $`1-\eta+\eta\mu`$: locally stable iff $`\eta<2/(1-\mu_{\min})`$ (CARA 0.676, linear
+  0.578), fastest at $`\eta^{\ast}`$ = 0.574 (CARA) and 0.503 (linear). At η = 0.5 the local rate is 0.735 and 0.741.
+- Near the Nash point, best-response errors are amplified by $`\eta/(1-\rho_\eta)=1/(1-\mu_{\max})\approx1.9`$ for
+  $`\eta\le\eta^{\ast}`$.
 
 ### 1.6 Evaluation
 
@@ -150,7 +172,7 @@ Linearization at the Nash point (fixed active set):
   initial wealth), 32 times each.
 - **Held-out error**: relative RMSE of the efforts against the analytic Nash, pooled over players, on 24,000 games
   simulated under the Nash profile with 128 time steps. **Active set**: share of these states where exactly the Nash
-  miners have effort above $10^{-3}$.
+  miners have effort above $`10^{-3}`$.
 - **FD reference** (four-player CRRA): the HJB system solved by finite differences in log wealth, 61 points per miner
   and 128 time steps; its own error is extrapolated from the 31- and 41-point solutions. The error is the relative RMSE
   of the efforts on 64,000 query states (4,000 games under the FD equilibrium, at 16 times), pooled over the miners
@@ -177,8 +199,8 @@ Seed 0 (unless marked) and the settings of §1, 60 rounds.
 
 - Error: relative RMSE of the efforts, pooled over players (§1.6). By player: CARA P1–P6 0.13, 0.17, 0.18, 0.26,
   1.46, 1.28%; linear P1–P7 0.45, 0.17, 0.34, 0.48, 0.54, 1.19, 1.75%.
-- The inactive miners (CARA P7–P10, linear P8–P10) have mean effort below $2\times10^{-6}$; their probe gains,
-  significant for some, are below $10^{-6}$. Costs are of order 1.
+- The inactive miners (CARA P7–P10, linear P8–P10) have mean effort below $`2\times10^{-6}`$; their probe gains,
+  significant for some, are below $`10^{-6}`$. Costs are of order 1.
 - Both runs follow the exact iteration down to about 1% (rounds 14 and 33) and then level off (rounds 51–60: 0.34%
   and 0.38% on average), while the exact iteration keeps falling (below 0.1% by rounds 19 and 41): the remaining error
   is learning error of the best responses.
@@ -197,24 +219,35 @@ Game C, miners 1–3 pooled (§1.6), each run against the FD equilibrium of its 
 
 The FD's own error is about 1.3%. The Sobolev critic fails because of low wealth:
 
-- With $\gamma_i<1$ the utility of zero wealth is finite, $U_i(0)=-1/(1-\gamma_i)$, so low wealth is reached in
+- With $`\gamma_i<1`$ the utility of zero wealth is finite, $`U_i(0)=-1/(1-\gamma_i)`$, so low wealth is reached in
   equilibrium: in 3.58% of the FD equilibrium's games some miner ends below 0.2, and miner 1 still mines at wealth
   0.05 (effort 0.36).
-- Near zero the marginal utility $U_i'(x)=x^{-\gamma_i}$ blows up and the score of the wealth distribution behaves
-  like $1/x$, so the low-wealth samples dominate the noise of the Sobolev term: at a coarse FD equilibrium the largest
+- Near zero the marginal utility $`U_i'(x)=x^{-\gamma_i}`$ blows up and the score of the wealth distribution behaves
+  like $`1/x`$, so the low-wealth samples dominate the noise of the Sobolev term: at a coarse FD equilibrium the largest
   1% of the samples carry 82–91% of its second moment.
 
 #### The penalty
 
 The penalized utility of §0,
-$$\tilde U_i(x)=U_i(x)-M\Big(\frac{(L-x)_+}{L}\Big)^4,\qquad U_i(x)=\frac{x^{1-\gamma_i}-1}{1-\gamma_i},\qquad M=10,\quad L=0.2,$$
-changes only the terminal condition $g_i=-\tilde U_i$: the dynamics, the Hamiltonian and the targets of §1.2 are
+
+```math
+\tilde U_i(x)=U_i(x)-M\Big(\frac{(L-x)_+}{L}\Big)^4,\qquad U_i(x)=\frac{x^{1-\gamma_i}-1}{1-\gamma_i},\qquad M=10,\quad L=0.2,
+```
+
+changes only the terminal condition $`g_i=-\tilde U_i`$: the dynamics, the Hamiltonian and the targets of §1.2 are
 unchanged. Its properties:
-$$\tilde U_i(x)=U_i(x)\ \text{ for } x\ge L,\qquad \tilde U_i(0)=-\frac{1}{1-\gamma_i}-M\in[-15,-11.25],$$
-$$\tilde U_i'(x)=x^{-\gamma_i}+\frac{4M}{L^4}\,(L-x)_+^3>0,\qquad \tilde U_i''(x)=-\gamma_i\,x^{-\gamma_i-1}-\frac{12M}{L^4}\,(L-x)_+^2<0.$$
-So $\tilde U_i$ stays increasing and concave, and its slope at zero gains $4M/L=200$. Since $(L-x)^4$ has a zero of
-order four at $L$, $\tilde U_i$ has three continuous derivatives there: the value stays smooth and the gradient that the
-critic learns has no jump. $L=0.2$ is close to the 0.1% quantile of initial wealth (0.208). $M$ and $L$ were fixed
+
+```math
+\tilde U_i(x)=U_i(x)\ \text{ for } x\ge L,\qquad \tilde U_i(0)=-\frac{1}{1-\gamma_i}-M\in[-15,-11.25],
+```
+
+```math
+\tilde U_i'(x)=x^{-\gamma_i}+\frac{4M}{L^4}\,(L-x)_+^3>0,\qquad \tilde U_i''(x)=-\gamma_i\,x^{-\gamma_i-1}-\frac{12M}{L^4}\,(L-x)_+^2<0.
+```
+
+So $`\tilde U_i`$ stays increasing and concave, and its slope at zero gains $`4M/L=200`$. Since $`(L-x)^4`$ has a zero of
+order four at $`L`$, $`\tilde U_i`$ has three continuous derivatives there: the value stays smooth and the gradient that the
+critic learns has no jump. $`L=0.2`$ is close to the 0.1% quantile of initial wealth (0.208). $`M`$ and $`L`$ were fixed
 before any run, and the FD reference solves the same penalized game.
 
 #### How much the penalty changes the game
@@ -222,12 +255,12 @@ before any run, and the FD reference solves the same penalized game.
 FD equilibrium with the penalty against FD equilibrium without it, on the same 64,000 query states:
 
 - The efforts of miners 1–3 differ by 4.87%. 84% of the squared difference comes from miner 1 at wealth below 0.5
-  (54% from $[0.2,0.5)$, 30% from $[0.05,0.2)$). At wealth 0.5 and above, 87% of the states, the efforts differ by
+  (54% from $`[0.2,0.5)`$, 30% from $`[0.05,0.2)`$). At wealth 0.5 and above, 87% of the states, the efforts differ by
   0.76%, 3.82% and 1.78% for miners 1–3.
 - With the penalty the equilibrium stops mining below wealth about 0.18.
-- Some miner ends below $L$ in 2.25% of the games (3.58% without the penalty); miner 1 ends below 0.1 in none (0.5%
+- Some miner ends below $`L`$ in 2.25% of the games (3.58% without the penalty); miner 1 ends below 0.1 in none (0.5%
   without).
-- Each miner's own wealth is in the penalty zone $[0.05,0.2)$ in at most 0.4% of the evaluation states.
+- Each miner's own wealth is in the penalty zone $`[0.05,0.2)`$ in at most 0.4% of the evaluation states.
 
 #### With the penalty
 
@@ -247,18 +280,18 @@ The FD's own error is about 1.9%.
   accurate.
 - The Sobolev critic gains at wealth 0.5 and above, where the two games are close: miner 2 from 7.20% to 2.82%, miner
   3 from 10.54% to 1.85%. The penalty does not just remove hard states.
-- Value only is off mostly for miner 1 at wealth 0.2–0.5, just above $L$: 13.5% there, against 4.0% for the Sobolev
+- Value only is off mostly for miner 1 at wealth 0.2–0.5, just above $`L`$: 13.5% there, against 4.0% for the Sobolev
   critic.
 - By player (Sobolev critic): P1–P3 2.32, 3.11, 2.17%. Miner 4 barely mines in both the profile and the FD
   equilibrium (absolute error RMS 0.0001).
-- Some miner ends below $L$ in 2.35% of 4,000 games under the Sobolev profile and 3.20% under value only.
+- Some miner ends below $`L`$ in 2.35% of 4,000 games under the Sobolev profile and 3.20% under value only.
 
 ![Effort against own wealth](figures/fig4_crra_effort_slices.png)
 
-Effort of miners 1–3 against their own wealth, the other miners at the median initial wealth, at $t=0$ (top) and
-$t=0.875$ (bottom). With the penalty the FD equilibrium stops mining below wealth about 0.18; without it, miner 1
-still mines at wealth 0.05. The Sobolev profile follows the FD equilibrium above $L$; value only mines too much for
-miner 1 at $t=0$ near wealth 0.25.
+Effort of miners 1–3 against their own wealth, the other miners at the median initial wealth, at $`t=0`$ (top) and
+$`t=0.875`$ (bottom). With the penalty the FD equilibrium stops mining below wealth about 0.18; without it, miner 1
+still mines at wealth 0.05. The Sobolev profile follows the FD equilibrium above $`L`$; value only mines too much for
+miner 1 at $`t=0`$ near wealth 0.25.
 
 ### 2.3 Six equilibrium structures
 
@@ -276,7 +309,7 @@ pooled over the FD-active miners (FD effort RMS above 0.01).
 
 - D: miners 3 and 4 barely mine in both the profile and the FD equilibrium (absolute error RMS 0.0003).
 - E: miner 4 alone is at 17.9%; for this miner the 41- and 61-point FD solutions themselves differ by 12%.
-- Final probes: the only significant gain for a miner that mines is miner 2 in A, $5\times10^{-4}$.
+- Final probes: the only significant gain for a miner that mines is miner 2 in A, $`5\times10^{-4}`$.
 
 ### 2.4 Ten players, CRRA
 
@@ -287,7 +320,7 @@ No FD reference: the checks are the gains per round, the acceptance tests and th
 | significant gains, rounds 51–60 | none | none |
 | largest best-response change against the mixture, rounds 51–60 | 27% | 107% |
 | rejected searches (fresh critics) | 9 of 600 (0) | 10 of 600 (4) |
-| final probes: significant gains ($10^{-3}$, 64 / 128 steps) | P2 2.4 / 2.6, P6 1.9 / 2.1 | P5 2.9 / 2.9, P8 2.5 / 2.2 |
+| final probes: significant gains ($`10^{-3}`$, 64 / 128 steps) | P2 2.4 / 2.6, P6 1.9 / 2.1 | P5 2.9 / 2.9, P8 2.5 / 2.2 |
 | training | 14.3 h | 14.0 h |
 
 With the penalty the other eight miners' probe intervals (95%) contain zero.
