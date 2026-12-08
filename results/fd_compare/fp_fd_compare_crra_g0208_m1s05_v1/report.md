@@ -18,9 +18,6 @@ Relative error = RMS(a - a_FD) / RMS(a_FD) per player; "all" pools the four play
 | `fpg4_crra_eta05_mixed_phys_seed0_v1` (eta 0.5, exp actors, Sobolev beta 0.1, validated score, label weight 0.03, one-sided near-zero, random start, 60 rounds, complete) | simultaneous_final | 2.58%, 9.04%, 10.35%, n/a | 6.22% | 6.22% | 0.0314, 0.0449, 0.0758, 0.0000 | 15.75% | 10.15% |
 | `fpg4_crra_eta05_mixed_phys_seed0_v1` (eta 0.5, exp actors, Sobolev beta 0.1, validated score, label weight 0.03, one-sided near-zero, random start, 60 rounds, complete) | simultaneous_last_best_responses | 2.29%, 9.16%, 10.65%, n/a | 6.28% | 6.28% | 0.0279, 0.0455, 0.0779, 0.0000 | 16.06% | 10.21% |
 | `fpg4_crra_eta05_mixed_phys_seed0_v1` (eta 0.5, exp actors, Sobolev beta 0.1, validated score, label weight 0.03, one-sided near-zero, random start, 60 rounds, complete) | simultaneous_previous_round | 2.95%, 8.92%, 10.06%, n/a | 6.19% | 6.19% | 0.0358, 0.0443, 0.0736, 0.0000 | 15.47% | 10.12% |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` (eta 0.5, exp actors, Sobolev beta 0.1, log coordinates, validated score, label weight 0.03, one-sided near-zero, random start, 60 rounds, complete) | simultaneous_final | 1.69%, 2.05%, 1.54%, n/a | 1.70% | 1.70% | 0.0206, 0.0102, 0.0112, 0.0000 | 3.86% | 2.13% |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` (eta 0.5, exp actors, Sobolev beta 0.1, log coordinates, validated score, label weight 0.03, one-sided near-zero, random start, 60 rounds, complete) | simultaneous_last_best_responses | 1.69%, 1.99%, 1.60%, n/a | 1.71% | 1.71% | 0.0206, 0.0099, 0.0117, 0.0000 | 4.49% | 2.20% |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` (eta 0.5, exp actors, Sobolev beta 0.1, log coordinates, validated score, label weight 0.03, one-sided near-zero, random start, 60 rounds, complete) | simultaneous_previous_round | 1.72%, 2.14%, 1.61%, n/a | 1.75% | 1.75% | 0.0209, 0.0106, 0.0118, 0.0000 | 3.34% | 2.13% |
 | `fpg4_crra_eta05_mixed_vo_seed0_v1` (eta 0.5, exp actors, label weight 0.03, one-sided near-zero, random start, 60 rounds, complete) | simultaneous_final | 1.72%, 2.26%, 1.54%, n/a | 1.75% | 1.75% | 0.0209, 0.0112, 0.0113, 0.0000 | 3.74% | 2.18% |
 | `fpg4_crra_eta05_mixed_vo_seed0_v1` (eta 0.5, exp actors, label weight 0.03, one-sided near-zero, random start, 60 rounds, complete) | simultaneous_last_best_responses | 1.64%, 2.52%, 1.66%, n/a | 1.76% | 1.76% | 0.0199, 0.0125, 0.0122, 0.0000 | 3.51% | 2.25% |
 | `fpg4_crra_eta05_mixed_vo_seed0_v1` (eta 0.5, exp actors, label weight 0.03, one-sided near-zero, random start, 60 rounds, complete) | simultaneous_previous_round | 1.82%, 2.10%, 1.58%, n/a | 1.80% | 1.80% | 0.0221, 0.0104, 0.0116, 0.0000 | 4.02% | 2.19% |
@@ -91,66 +88,6 @@ FD action RMS on these states (players 1-4): 1.2160, 0.4965, 0.7320, 0.0000.
 | `fpg4_crra_eta05_mixed_phys_seed0_v1` | 58 | 6.02% | 6.02% | 0.0000 |
 | `fpg4_crra_eta05_mixed_phys_seed0_v1` | 59 | 6.19% | 6.19% | 0.0000 |
 | `fpg4_crra_eta05_mixed_phys_seed0_v1` | 60 | 6.22% | 6.22% | 0.0000 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | 1 | 262.53% | 266.02% | 0.6454 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | 2 | 109.80% | 111.88% | 0.3228 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | 3 | 53.76% | 54.82% | 0.1615 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | 4 | 31.16% | 31.62% | 0.0808 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | 5 | 18.03% | 18.23% | 0.0404 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | 6 | 10.48% | 10.56% | 0.0202 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | 7 | 6.61% | 6.64% | 0.0101 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | 8 | 4.45% | 4.46% | 0.0051 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | 9 | 3.22% | 3.23% | 0.0025 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | 10 | 2.51% | 2.51% | 0.0013 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | 11 | 2.50% | 2.50% | 0.0006 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | 12 | 2.39% | 2.39% | 0.0003 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | 13 | 2.09% | 2.09% | 0.0002 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | 14 | 1.95% | 1.95% | 0.0000 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | 15 | 2.07% | 2.07% | 0.0000 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | 16 | 1.93% | 1.93% | 0.0000 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | 17 | 2.43% | 2.43% | 0.0000 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | 18 | 2.34% | 2.34% | 0.0000 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | 19 | 1.97% | 1.97% | 0.0000 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | 20 | 2.00% | 2.00% | 0.0000 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | 21 | 2.28% | 2.28% | 0.0000 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | 22 | 2.05% | 2.05% | 0.0000 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | 23 | 2.21% | 2.21% | 0.0000 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | 24 | 2.27% | 2.27% | 0.0000 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | 25 | 2.19% | 2.19% | 0.0000 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | 26 | 2.29% | 2.29% | 0.0000 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | 27 | 1.85% | 1.85% | 0.0000 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | 28 | 1.97% | 1.97% | 0.0000 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | 29 | 1.62% | 1.62% | 0.0000 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | 30 | 1.68% | 1.68% | 0.0000 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | 31 | 1.57% | 1.57% | 0.0000 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | 32 | 1.64% | 1.64% | 0.0000 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | 33 | 1.82% | 1.82% | 0.0000 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | 34 | 1.94% | 1.94% | 0.0000 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | 35 | 2.02% | 2.02% | 0.0000 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | 36 | 2.07% | 2.07% | 0.0000 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | 37 | 1.66% | 1.66% | 0.0000 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | 38 | 1.70% | 1.70% | 0.0000 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | 39 | 1.55% | 1.55% | 0.0000 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | 40 | 1.56% | 1.56% | 0.0000 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | 41 | 2.40% | 2.40% | 0.0000 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | 42 | 2.13% | 2.13% | 0.0000 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | 43 | 2.16% | 2.16% | 0.0000 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | 44 | 1.48% | 1.48% | 0.0000 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | 45 | 1.94% | 1.94% | 0.0000 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | 46 | 2.09% | 2.09% | 0.0000 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | 47 | 1.82% | 1.82% | 0.0000 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | 48 | 1.68% | 1.68% | 0.0000 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | 49 | 1.77% | 1.77% | 0.0000 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | 50 | 2.11% | 2.11% | 0.0000 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | 51 | 1.82% | 1.82% | 0.0000 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | 52 | 1.87% | 1.87% | 0.0000 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | 53 | 1.96% | 1.96% | 0.0000 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | 54 | 1.47% | 1.47% | 0.0000 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | 55 | 1.55% | 1.55% | 0.0000 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | 56 | 1.68% | 1.68% | 0.0000 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | 57 | 1.76% | 1.76% | 0.0000 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | 58 | 1.87% | 1.87% | 0.0000 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | 59 | 1.75% | 1.75% | 0.0000 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | 60 | 1.70% | 1.70% | 0.0000 |
 | `fpg4_crra_eta05_mixed_vo_seed0_v1` | 1 | 262.53% | 266.02% | 0.6454 |
 | `fpg4_crra_eta05_mixed_vo_seed0_v1` | 2 | 109.69% | 111.77% | 0.3228 |
 | `fpg4_crra_eta05_mixed_vo_seed0_v1` | 3 | 53.60% | 54.67% | 0.1615 |
@@ -231,19 +168,6 @@ FD active: FD effort of that player above 0.001 at the state. Relative error = R
 | `fpg4_crra_eta05_mixed_phys_seed0_v1` | P4 | [0.05, 0.2) | FD inactive | 48 | 0.0000 | - | 0.0000 / 0.0000 |
 | `fpg4_crra_eta05_mixed_phys_seed0_v1` | P4 | [0.2, 0.5) | FD inactive | 6832 | 0.0000 | - | 0.0000 / 0.0000 |
 | `fpg4_crra_eta05_mixed_phys_seed0_v1` | P4 | [0.5, inf) | FD inactive | 57120 | 0.0000 | - | 0.0000 / 0.0000 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | P1 | [0, 0.05) | FD active | 1 | 0.0446 | 5.71% | 0.8256 / 0.7810 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | P1 | [0.05, 0.2) | FD active | 461 | 0.1036 | 10.56% | 1.0446 / 0.9762 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | P1 | [0.2, 0.5) | FD active | 7336 | 0.0317 | 2.79% | 1.1481 / 1.1343 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | P1 | [0.5, inf) | FD active | 56202 | 0.0162 | 1.32% | 1.2132 / 1.2277 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | P2 | [0.05, 0.2) | FD active | 109 | 0.0166 | 8.00% | 0.2173 / 0.2027 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | P2 | [0.2, 0.5) | FD active | 8630 | 0.0080 | 2.19% | 0.3620 / 0.3580 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | P2 | [0.5, inf) | FD active | 55261 | 0.0105 | 2.04% | 0.5035 / 0.5108 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | P3 | [0.05, 0.2) | FD active | 206 | 0.0464 | 17.30% | 0.3090 / 0.2646 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | P3 | [0.2, 0.5) | FD active | 8231 | 0.0204 | 3.84% | 0.5435 / 0.5268 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | P3 | [0.5, inf) | FD active | 55563 | 0.0087 | 1.15% | 0.7514 / 0.7548 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | P4 | [0.05, 0.2) | FD inactive | 48 | 0.0000 | - | 0.0000 / 0.0000 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | P4 | [0.2, 0.5) | FD inactive | 6832 | 0.0000 | - | 0.0000 / 0.0000 |
-| `fpg4_crra_eta05_mixed_log_seed0_v1` | P4 | [0.5, inf) | FD inactive | 57120 | 0.0000 | - | 0.0000 / 0.0000 |
 | `fpg4_crra_eta05_mixed_vo_seed0_v1` | P1 | [0, 0.05) | FD active | 1 | 0.0453 | 5.81% | 0.8263 / 0.7810 |
 | `fpg4_crra_eta05_mixed_vo_seed0_v1` | P1 | [0.05, 0.2) | FD active | 461 | 0.1019 | 10.40% | 1.0403 / 0.9762 |
 | `fpg4_crra_eta05_mixed_vo_seed0_v1` | P1 | [0.2, 0.5) | FD active | 7336 | 0.0304 | 2.68% | 1.1452 / 1.1343 |

@@ -31,7 +31,6 @@ Games A–F of README §2.3; penalty $`M=10,`$ $`L=0.2`$ unless marked.
 | [`fpg4_crra_g0p5-0p5-0p5-0p5_c0p2-0p24-0p28-0p32_pen10_eta05_mixed_phys_seed0_v1`](runs/fpg4_crra_g0p5-0p5-0p5-0p5_c0p2-0p24-0p28-0p32_pen10_eta05_mixed_phys_seed0_v1/fp_summary.md) | F | Sobolev | 2.38% | [F](fd_compare/fp_fd_compare_crra_g0p5-0p5-0p5-0p5_c0p2-0p24-0p28-0p32_m1s05_pen10_v1/report.md) | 4.3 h |
 | [`fpg4_crra_eta05_mixed_phys_seed0_v1`](runs/fpg4_crra_eta05_mixed_phys_seed0_v1/fp_summary.md) | C, no penalty | Sobolev | 6.22% | [C, no penalty](fd_compare/fp_fd_compare_crra_g0208_m1s05_v1/report.md) | 3.4 h |
 | [`fpg4_crra_eta05_mixed_phys_seed1_v1`](runs/fpg4_crra_eta05_mixed_phys_seed1_v1/fp_summary.md) | C, no penalty | Sobolev, seed 1 | 5.84% | [C, no penalty, seed 1](fd_compare/fp_fd_compare_crra_g0208_m1s05_seed1_v1/report.md) | 3.5 h |
-| [`fpg4_crra_eta05_mixed_log_seed0_v1`](runs/fpg4_crra_eta05_mixed_log_seed0_v1/fp_summary.md) | C, no penalty | Sobolev, log-wealth coordinates | 1.70% | [C, no penalty](fd_compare/fp_fd_compare_crra_g0208_m1s05_v1/report.md) | 3.4 h |
 | [`fpg4_crra_eta05_mixed_vo_seed0_v1`](runs/fpg4_crra_eta05_mixed_vo_seed0_v1/fp_summary.md) | C, no penalty | value only | 1.75% | [C, no penalty](fd_compare/fp_fd_compare_crra_g0208_m1s05_v1/report.md) | 2.3 h |
 
 ## CRRA, ten players

@@ -10,7 +10,7 @@ CRRA against a finite-difference (FD) solution of the HJB system.
    together. Its fixed points are the Nash equilibria, and a linearization at the Nash point gives the damping threshold.
 2. Best responses by a model-based actor–critic: the critic evaluates the current policy by Monte Carlo regression
    on realized costs, and the actor moves halfway to the pointwise minimizer of the Hamiltonian.
-3. Exponential actor $`q=e^f`$ from a random start: positive and smooth, with a nonzero gradient at every effort level.
+3. Exponential actor $`a=e^f`$ from a random start: positive and smooth, with a nonzero gradient at every effort level.
 4. Sobolev critic: fitted on values and, through a score-based identity, on gradients.
 
 **Results** ([§2](#2-results))
@@ -159,8 +159,8 @@ initial efforts range from 0.32 to 3.54 (total 11.8; the Nash totals are 3.32 fo
 L(f)=\frac{(a(f)-y)^2}{\sigma^2}+0.03\,\ell(f),
 ```
 
-where $`\sigma`$ is the RMS of the targets (at least 0.05) and, with the target clipped to $`[10^{-4},50]`$ inside the
-logarithm,
+where $`\sigma`$ is the RMS (root mean square, §1.6) of the targets (at least 0.05) and, with the target clipped to
+$`[10^{-4},50]`$ inside the logarithm,
 
 ```math
 \ell(f)=(f-\log y)^2\ \text{ if } y>10^{-3},\qquad \ell(f)=\big[f-\log10^{-3}\big]_+^2\ \text{ if } y\le10^{-3}\text{.}
@@ -213,6 +213,10 @@ Linearization at the Nash point (fixed active set):
 
 ### 1.6 Evaluation
 
+RMS is the root mean square over a set of states (and players, where pooled):
+$`\mathrm{RMS}(v)=\sqrt{\tfrac{1}{n}\sum_{j=1}^{n}v_j^2}\text{.}`$ The relative RMSE of efforts $`a`$ against a
+reference $`a^{\mathrm{ref}}`$ is $`\mathrm{RMS}(a-a^{\mathrm{ref}})/\mathrm{RMS}(a^{\mathrm{ref}})\text{.}`$
+
 - **Monitor states** (stopping rule and per-round summaries): 512 games under a fixed constant profile (effort 0.32
   per player with ten players, 0.8 with four; under CRRA the constant spending rate with that effort at the median
   initial wealth), 32 times each.
@@ -223,8 +227,23 @@ Linearization at the Nash point (fixed active set):
   and 128 time steps; its own error is extrapolated from the 31- and 41-point solutions. The error is the relative RMSE
   of the efforts on 64,000 query states (4,000 games under the FD equilibrium, at 16 times), pooled over the miners
   whose FD effort RMS is above 0.01.
-- **Final probes**: a fresh best-response search against the final profile; a significant cost reduction would
-  show that the profile is exploitable.
+- **Gain** (each round): $`J_i(\pi^k)-J_i(\mathrm{BR}_i^{k+1},\pi_{-i}^k)`$ on 4,096 paired games, what player $`i`$
+  saves by switching to its new best response, the rivals fixed. It is significant if the search was accepted and the
+  gain exceeds $`\max(3\,\mathrm{SE},\,0.1\%\,|J_i|)\text{.}`$
+- **Final probes**: a fresh best-response search $`\pi_i'`$ against the final profile $`\pi;`$ its gain
+  $`\Delta_i=J_i(\pi)-J_i(\pi_i',\pi_{-i})`$ on 24,000 paired games, with a 95% interval. At a Nash equilibrium
+  $`\Delta_i\le0;`$ a significant $`\Delta_i>0`$ shows that the profile is exploitable.
+
+**Best-response change.** In round $`k+1`$ the new best response of player $`i`$ is compared with the player's current
+strategy, as efforts on the monitor states:
+
+```math
+\varepsilon_i^{k+1}=\frac{\mathrm{RMS}\big(\mathrm{BR}_i^{k+1}-\pi_i^k\big)}{\max\big(\mathrm{RMS}(\mathrm{BR}_i^{k+1}),\,0.05\big)}\text{.}
+```
+
+It is zero at a Nash equilibrium, where every strategy is a best response to the others. The same ratio for the
+strategy itself, with $`\pi_i^{k+1}`$ in place of $`\mathrm{BR}_i^{k+1},`$ is about $`\eta`$ times as large, since
+$`\pi_i^{k+1}-\pi_i^k=\eta\,(\mathrm{BR}_i^{k+1}-\pi_i^k)`$ (§1.5).
 
 ## 2. Results
 
@@ -260,7 +279,6 @@ Game C, miners 1–3 pooled (§1.6), each run against the FD equilibrium of its 
 | | final error vs FD | rounds 51–60 mean (range) |
 |---|---|---|
 | Sobolev critic, seed 0 / seed 1 | 6.22% / 5.84% | 5.53% (4.84–6.22%) / 6.19% (5.77–6.78%) |
-| Sobolev term in log-wealth coordinates | 1.70% | 1.74% (1.47–1.96%) |
 | value only | 1.75% | 2.21% (1.75–2.71%) |
 
 The FD's own error is about 1.3%. The Sobolev critic fails because of low wealth:
@@ -359,12 +377,14 @@ pooled over the FD-active miners (FD effort RMS above 0.01).
 
 ### 2.4 Ten players, CRRA
 
-No FD reference: the checks are the gains per round, the acceptance tests and the final probes (§1.6).
+No FD reference: the checks are the gains and best-response changes per round, the acceptance tests (§1.2)
+and the final probes (§1.6).
 
 | | with the penalty | without the penalty |
 |---|---|---|
 | significant gains, rounds 51–60 | none | none |
-| largest best-response change against the mixture, rounds 51–60 | 27% | 107% |
+| largest best-response change $`\max_i\varepsilon_i,`$ rounds 51–60 | 27% | 107% |
+| largest change of the strategy itself (§1.6), rounds 51–60 | 13.5% | 43% |
 | rejected searches (fresh critics) | 9 of 600 (0) | 10 of 600 (4) |
 | final probes: significant gains ($`10^{-3},`$ 64 / 128 steps) | P2 2.4 / 2.6, P6 1.9 / 2.1 | P5 2.9 / 2.9, P8 2.5 / 2.2 |
 | training | 14.3 h | 14.0 h |
@@ -373,6 +393,6 @@ With the penalty the other eight miners' probe intervals (95%) contain zero.
 
 ![Ten-player CRRA: change per round and final probes](figures/fig5_crra10_rounds_probes.png)
 
-Left: the largest best-response change against the mixture in each round, on the monitor states. Right: each
-miner's final probe, the cost reduction found by a fresh best-response search against the final profile, with its
-95% confidence interval (filled where the interval excludes zero).
+Left: the largest best-response change $`\max_i\varepsilon_i^k`$ in each round (§1.6). Right: each miner's final probe,
+the gain $`\Delta_i`$ of a fresh best-response search against the final profile (§1.6), with its 95% confidence
+interval (filled where the interval excludes zero).
