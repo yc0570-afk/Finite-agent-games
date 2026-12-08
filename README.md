@@ -138,23 +138,40 @@ response is then accepted unless it costs more than the previous one by more tha
 
 ### 1.3 Actor
 
-**Output.** $`q=\exp(\min(f,\log 50)),`$ the effort. It is positive without a projection and $`a'(f)=a>0,`$ so a player
-whose effort has fallen still gets a gradient. Under CRRA $`q`$ is the spending rate $`c_ia/x_i`$ and the effort is
-$`q\,x_i/c_i;`$ the label term below is then written for the spending rate.
-
-**Random start.** The initial policy is $`f=N(t,x),`$ a network at its random initialization. For seed 0 the ten
-players' mean initial efforts range from 0.32 to 3.54 (total 11.8; the Nash totals are
-3.32 for CARA and 3.67 for linear).
-
-**Loss.** With $`y`$ the effort target and $`\sigma`$ the RMS of the targets (at least 0.05),
+Each player's actor is a network $`f_i(t,x)`$ whose output is the log of the effort:
 
 ```math
-L(f)=\frac{(a(f)-y)^2}{\sigma^2}+0.03\,\ell(f)\text{.}
+a_i(t,x)=\exp\big(\min(f_i(t,x),\log 50)\big)\text{.}
 ```
 
-The label term $`\ell`$ gives a gradient where the effort term's, proportional to $`a,`$ is small:
-$`\ell=(f-f^{\ast})^2`$ with $`f^{\ast}=\log\mathrm{clip}(y,10^{-4},50)`$ when $`y>10^{-3},`$ and the one-sided
-$`\ell=[f-\log10^{-3}]_+^2`$ when $`y\le10^{-3},`$ which only asks for $`a(f)\le10^{-3}\text{.}`$
+So the effort is positive without a projection, and since $`\partial a/\partial f=a>0,`$ a player whose effort has
+fallen still gets a gradient. The cap at 50 is a numerical safeguard against $`e^f`$ blowing up early in training; it
+does not bind near equilibrium (the Nash efforts of §0 are below 1). Under CRRA the network outputs the log of the
+spending rate $`u_i=c_ia_i/X_i`$ (§0) instead; the cap and the loss apply to $`u_i\text{.}`$
+
+**Random start.** The initial $`f_i`$ is a network at its random initialization. For seed 0 the ten players' mean
+initial efforts range from 0.32 to 3.54 (total 11.8; the Nash totals are 3.32 for CARA and 3.67 for linear).
+
+**Loss.** The actor is fitted to the targets $`y`$ (the $`q`$ of §1.2, step 3) on the states of fresh games:
+
+```math
+L(f)=\frac{(a(f)-y)^2}{\sigma^2}+0.03\,\ell(f),
+```
+
+where $`\sigma`$ is the RMS of the targets (at least 0.05) and
+
+```math
+\ell(f)=(f-\log y)^2\ \text{ if } y>10^{-3},\qquad \ell(f)=\big[f-\log10^{-3}\big]_+^2\ \text{ if } y\le10^{-3}\text{.}
+```
+
+- The first term is the effort error, the quantity the game sees; dividing by $`\sigma^2`$ puts it on the same scale for
+  every player and round. Its gradient in $`f`$ is $`2(a-y)\,a/\sigma^2,`$ which vanishes as $`a\to0,`$ so on its own it
+  starves a player whose effort has fallen.
+- The second term is the error on the log scale, a relative error: $`(\log a-\log y)^2\approx((a-y)/y)^2\text{.}`$ Its
+  gradient $`2(f-\log y)`$ does not shrink with $`a,`$ so it pulls such a player back; its small weight keeps it
+  secondary elsewhere.
+- A target at zero (step 3 cuts at zero) has no logarithm. For $`y\le10^{-3}`$ the one-sided term therefore only asks
+  for $`a\le10^{-3},`$ the activity threshold of §1.6.
 
 ### 1.4 Critic
 
