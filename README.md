@@ -18,7 +18,7 @@ CRRA against a finite-difference (FD) solution of the HJB system.
 - Ten players, CARA and linear: the relative effort error against the analytic Nash on held-out games is 0.341% and
   0.423%, and the set of active miners is right in 99.995% and 99.983% of the states.
 - Four players, CRRA with a low-wealth penalty: 2.39% against the FD equilibrium, whose own error is about 1.9%, and
-  2.0–3.5% over six equilibrium structures.
+  2.0–3.5% over six equilibrium structures. The Sobolev critic helps here: with a value-only critic the error is 4.70%.
 - Ten players, CRRA: no significant gain in the last ten rounds; final probes find cost reductions of about
   $`2\times10^{-3}`$ for two of the ten miners.
 
