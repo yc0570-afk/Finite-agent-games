@@ -147,7 +147,8 @@ a_i(t,x)=\exp\big(\min(f_i(t,x),\log 50)\big)\text{.}
 So the effort is positive without a projection, and since $`\partial a/\partial f=a>0,`$ a player whose effort has
 fallen still gets a gradient. The cap at 50 is a numerical safeguard against $`e^f`$ blowing up early in training; it
 does not bind near equilibrium (the Nash efforts of §0 are below 1). Under CRRA the network outputs the log of the
-spending rate $`u_i=c_ia_i/X_i`$ (§0) instead; the cap and the loss apply to $`u_i\text{.}`$
+spending rate $`u_i=c_ia_i/X_i`$ (§0) instead, with the same cap. The effort error below stays in effort; in $`\ell`$
+the efforts inside the logarithms become spending rates.
 
 **Random start.** The initial $`f_i`$ is a network at its random initialization. For seed 0 the ten players' mean
 initial efforts range from 0.32 to 3.54 (total 11.8; the Nash totals are 3.32 for CARA and 3.67 for linear).
@@ -158,7 +159,8 @@ initial efforts range from 0.32 to 3.54 (total 11.8; the Nash totals are 3.32 fo
 L(f)=\frac{(a(f)-y)^2}{\sigma^2}+0.03\,\ell(f),
 ```
 
-where $`\sigma`$ is the RMS of the targets (at least 0.05) and
+where $`\sigma`$ is the RMS of the targets (at least 0.05) and, with the target clipped to $`[10^{-4},50]`$ inside the
+logarithm,
 
 ```math
 \ell(f)=(f-\log y)^2\ \text{ if } y>10^{-3},\qquad \ell(f)=\big[f-\log10^{-3}\big]_+^2\ \text{ if } y\le10^{-3}\text{.}
