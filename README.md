@@ -37,8 +37,8 @@ CRRA against a finite-difference (FD) solution of the HJB system.
 
 | Utility | Terminal cost $`g_i(x)`$ | Initial wealth | Reference solution |
 |---|---|---|---|
-| CARA | $`e^{-\gamma_i x}/\gamma_i`$ | $`N(1,0.5^2)`$ | analytic Nash (constant efforts) |
-| linear | $`-x`$ | $`N(1,0.5^2)`$ | analytic Nash (constant efforts) |
+| CARA | $`e^{-\gamma_i x}/\gamma_i`$ | $`N(1,0.5^2)`$ | analytic Nash |
+| linear | $`-x`$ | $`N(1,0.5^2)`$ | analytic Nash |
 | CRRA | $`-\tilde U_i(x),`$ below | lognormal, mean 1, sd 0.5 | FD solution (four players) |
 
 CRRA uses the power utility of Li, Reppen and Sircar with a low-wealth penalty:
@@ -57,7 +57,7 @@ The games of §2:
 | Utility | Players | Costs $`c_i`$ | Risk aversions $`\gamma_i`$ | Active miners at the reference equilibrium |
 |---|---|---|---|---|
 | CARA | 10 | 0.2 to 0.3, evenly spaced | 0.25 to 0.75, evenly spaced | 1–6 (analytic Nash) |
-| linear | 10 | 0.2 to 0.3, evenly spaced | none (risk neutral) | 1–7 (analytic Nash) |
+| linear | 10 | 0.2 to 0.3, evenly spaced | none | 1–7 (analytic Nash) |
 | CRRA | 10 | 0.2 to 0.3, evenly spaced | 0.2 to 0.8, evenly spaced | no reference solution (§2.4) |
 | CRRA (game C) | 4 | 0.2, 0.3, 0.25, 0.65 | 0.2, 0.4, 0.6, 0.8 | 1–3 (FD equilibrium); miner 4 barely mines, effort RMS $`10^{-4}`$ |
 
