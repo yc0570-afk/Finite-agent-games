@@ -45,8 +45,8 @@ CRRA against a finite-difference (FD) solution of the HJB system.
 
 CRRA uses the power utility of Li, Reppen and Sircar with a low-wealth penalty:
 $$\tilde U_i(x)=\frac{x^{1-\gamma_i}-1}{1-\gamma_i}-M\Big(\frac{(L-x)_+}{L}\Big)^4,\qquad \gamma_i\in(0,1),\quad M=10,\quad L=0.2.$$
-Above $L$, about the 0.1% quantile of initial wealth, it is the power utility; below $L$ the quartic term makes ending
-poor costly. $\tilde U_i$ is increasing and concave, with three continuous derivatives at $L$. The simulator holds the
+Above $L$ it is the power utility; below $L$ the quartic term makes ending poor costly (why the penalty, its
+properties and how much it changes the game: §2.2). The simulator holds the
 spending rate $u_i=c_ia_i/X_i$ fixed over each time step, $X_i\leftarrow X_ie^{-u_i\Delta t}$, so wealth stays
 positive.
 
@@ -185,7 +185,53 @@ Seed 0 (unless marked) and the settings of §1, 60 rounds.
 
 ### 2.2 Four players, CRRA
 
-Game C against its FD equilibrium, miners 1–3 pooled (§1.6). The FD's own error is about 1.9%.
+Game C, miners 1–3 pooled (§1.6), each run against the FD equilibrium of its own game.
+
+#### Without the penalty
+
+| | final error vs FD | rounds 51–60 mean (range) |
+|---|---|---|
+| Sobolev critic, seed 0 / seed 1 | 6.22% / 5.84% | 5.53% (4.84–6.22%) / 6.19% (5.77–6.78%) |
+| Sobolev term in log-wealth coordinates | 1.70% | 1.74% (1.47–1.96%) |
+| value only | 1.75% | 2.21% (1.75–2.71%) |
+
+The FD's own error is about 1.3%. The Sobolev critic fails because of low wealth:
+
+- With $\gamma_i<1$ the utility of zero wealth is finite, $U_i(0)=-1/(1-\gamma_i)$, so low wealth is reached in
+  equilibrium: in 3.58% of the FD equilibrium's games some miner ends below 0.2, and miner 1 still mines at wealth
+  0.05 (effort 0.36).
+- Near zero the marginal utility $U_i'(x)=x^{-\gamma_i}$ blows up and the score of the wealth distribution behaves
+  like $1/x$, so the low-wealth samples dominate the noise of the Sobolev term: at a coarse FD equilibrium the largest
+  1% of the samples carry 82–91% of its second moment.
+
+#### The penalty
+
+The penalized utility of §0,
+$$\tilde U_i(x)=U_i(x)-M\Big(\frac{(L-x)_+}{L}\Big)^4,\qquad U_i(x)=\frac{x^{1-\gamma_i}-1}{1-\gamma_i},\qquad M=10,\quad L=0.2,$$
+changes only the terminal condition $g_i=-\tilde U_i$: the dynamics, the Hamiltonian and the targets of §1.2 are
+unchanged. Its properties:
+$$\tilde U_i(x)=U_i(x)\ \text{ for } x\ge L,\qquad \tilde U_i(0)=-\frac{1}{1-\gamma_i}-M\in[-15,-11.25],$$
+$$\tilde U_i'(x)=x^{-\gamma_i}+\frac{4M}{L^4}\,(L-x)_+^3>0,\qquad \tilde U_i''(x)=-\gamma_i\,x^{-\gamma_i-1}-\frac{12M}{L^4}\,(L-x)_+^2<0.$$
+So $\tilde U_i$ stays increasing and concave, and its slope at zero gains $4M/L=200$. Since $(L-x)^4$ has a zero of
+order four at $L$, $\tilde U_i$ has three continuous derivatives there: the value stays smooth and the gradient that the
+critic learns has no jump. $L=0.2$ is close to the 0.1% quantile of initial wealth (0.208). $M$ and $L$ were fixed
+before any run, and the FD reference solves the same penalized game.
+
+#### How much the penalty changes the game
+
+FD equilibrium with the penalty against FD equilibrium without it, on the same 64,000 query states:
+
+- The efforts of miners 1–3 differ by 4.87%. 84% of the squared difference comes from miner 1 at wealth below 0.5
+  (54% from $[0.2,0.5)$, 30% from $[0.05,0.2)$). At wealth 0.5 and above, 87% of the states, the efforts differ by
+  0.76%, 3.82% and 1.78% for miners 1–3.
+- With the penalty the equilibrium stops mining below wealth about 0.18.
+- Some miner ends below $L$ in 2.25% of the games (3.58% without the penalty); miner 1 ends below 0.1 in none (0.5%
+  without).
+- Each miner's own wealth is in the penalty zone $[0.05,0.2)$ in at most 0.4% of the evaluation states.
+
+#### With the penalty
+
+The FD's own error is about 1.9%.
 
 | | Sobolev critic | value only (β = 0) |
 |---|---|---|
@@ -195,22 +241,17 @@ Game C against its FD equilibrium, miners 1–3 pooled (§1.6). The FD's own err
 | acceptance-test rejections | 2 of 240 | 2 of 240 |
 | training | 3.6 h | 2.2 h |
 
-The same game without the penalty ($M=0$), against its own FD equilibrium (own error about 1.3%):
-
-| | final error vs FD | rounds 51–60 mean (range) |
-|---|---|---|
-| Sobolev critic, seed 0 / seed 1 | 6.22% / 5.84% | 5.53% (4.84–6.22%) / 6.19% (5.77–6.78%) |
-| Sobolev term in log-wealth coordinates | 1.70% | 1.74% (1.47–1.96%) |
-| value only | 1.75% | 2.21% (1.75–2.71%) |
-
 ![CRRA error per round](figures/fig3_crra_error_per_round.png)
 
-- By player (Sobolev critic, with the penalty): P1–P3 2.32, 3.11, 2.17%. Miner 4 barely mines in both the profile and
-  the FD equilibrium (absolute error RMS 0.0001).
+- The ranking is reversed: without the penalty value only is better; with it the Sobolev critic is about twice as
+  accurate.
+- The Sobolev critic gains at wealth 0.5 and above, where the two games are close: miner 2 from 7.20% to 2.82%, miner
+  3 from 10.54% to 1.85%. The penalty does not just remove hard states.
 - Value only is off mostly for miner 1 at wealth 0.2–0.5, just above $L$: 13.5% there, against 4.0% for the Sobolev
   critic.
-- The penalty binds in few games: some miner ends below $L$ in 2.25% of 4,000 games under the FD equilibrium (3.6%
-  without the penalty), 2.35% under the Sobolev profile and 3.20% under value only.
+- By player (Sobolev critic): P1–P3 2.32, 3.11, 2.17%. Miner 4 barely mines in both the profile and the FD
+  equilibrium (absolute error RMS 0.0001).
+- Some miner ends below $L$ in 2.35% of 4,000 games under the Sobolev profile and 3.20% under value only.
 
 ![Effort against own wealth](figures/fig4_crra_effort_slices.png)
 
