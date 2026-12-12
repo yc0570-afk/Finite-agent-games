@@ -53,19 +53,30 @@ $`X_i\leftarrow X_ie^{-u_i\Delta t},`$ so wealth stays positive.
 
 ### The paper's setting
 
-The numerical example of [Li, Reppen and Sircar (2024)](https://doi.org/10.1287/mnsc.2023.4798): one block every $`K^{-1}=0.007`$ days in a network of $`M+1=1001`$
-miners, reward $`r=3,`$ cost $`2\times10^{-5}`$ per unit of effort per day, horizon 90 days, risk aversion $`\gamma=0.8,`$
-initial wealth $`N(90,5^2)\text{.}`$ Time is measured in units of 90 days ($`T=1`$) and effort in units of $`10^4,`$ so the
-cost is $`c=18\text{.}`$ Each miner keeps the paper's block rate per miner, $`1/((M+1)K^{-1})=0.1427`$ per day, so the
-total rate is $`\lambda=N\cdot90\cdot0.1427=51.4`$ for four miners.
+The numerical example of [Li, Reppen and Sircar (2024)](https://doi.org/10.1287/mnsc.2023.4798).
+
+**Same as the paper:** initial wealth $`N(90,5^2),`$ reward $`r=3`$ per block, horizon 90 days, power (CRRA) utility with
+$`\gamma=0.8`$ (game A).
+
+**Matched to the finite game:**
+
+| | Paper | Here | How |
+|---|---|---|---|
+| Time | in days: horizon 90 | in units of 90 days: horizon $`T=1`$ | change of unit |
+| Effort | the paper's unit | $`10^4`$ of the paper's units | change of unit; the win probabilities $`a_i/\sum_ja_j`$ do not change |
+| Cost of effort | $`2\times10^{-5}`$ per unit of effort per day | $`c=18`$ per unit of effort per unit of time | the same cost in the new units: $`2\times10^{-5}\cdot10^4\cdot90=18`$ |
+| Miners | $`M+1=1001,`$ mean field | $`N=4`$ | finite-player game |
+| Block rate | one block every $`K^{-1}=0.007`$ days in the whole network (about 143 a day) | $`\lambda=51.4`$ blocks per unit of time, in total | each miner keeps the paper's rate per miner, $`1/((M+1)K^{-1})=0.1427`$ blocks a day: $`\lambda=4\cdot90\cdot0.1427`$ |
+| Utility | power (CRRA) | CRRA, and a CARA version of each game | CARA uses absolute risk aversion $`\gamma_i/90,`$ the CRRA miner's at wealth 90, and has an analytic Nash |
+
+Game A uses the paper's miners; game B changes only the costs and risk aversions.
 
 | Game | Costs $`c_i`$ | Risk aversions $`\gamma_i`$ (CRRA) | Nash efforts (CARA) |
 |---|---|---|---|
 | A, the paper's miners | 18 each | 0.8 each | 1.584 each |
 | B, heterogeneous | 18, 27, 22.5, 58.5 | 0.2, 0.4, 0.6, 0.8 | 2.125, 0.908, 1.502, 0 |
 
-The CARA versions use the absolute risk aversion $`\gamma_i/90,`$ that of the CRRA miner at the initial wealth. In game B
-miner 4 does not mine, in the analytic Nash and in the FD equilibrium.
+In game B miner 4 does not mine, in the analytic Nash and in the FD equilibrium.
 
 Under CARA and linear utility the Nash equilibrium is constant in time and wealth: it is the equilibrium of a static
 contest. With $`\theta_i=\gamma_ic_i/(\lambda(1-e^{-\gamma_ir}))`$ (CARA) or $`\theta_i=c_i/(\lambda r)`$ (linear),
