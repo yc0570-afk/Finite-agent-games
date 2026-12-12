@@ -36,8 +36,9 @@ four-player CRRA against a finite-difference (FD) solution of the HJB system.
 
 ## 0. The game
 
-- $`N`$ miners with wealth $`X_i(t),`$ $`t\in[0,T].`$ Miner $`i`$ chooses an effort $`a_i(t,X)\ge0,`$ a feedback on time and the
-  whole wealth vector, and pays for it: $`dX_i=-c_i\,a_i\,dt\text{.}`$
+- $`N`$ miners with wealth $`X_i(t),`$ $`t\in[0,T].`$ Miner $`i`$ chooses an effort $`a_i(t,X)\ge0,`$ the computing power
+  (hash rate) it mines with, as a feedback on time and the whole wealth vector. Computing costs $`c_i`$ per unit of effort
+  and time: $`dX_i=-c_i\,a_i\,dt\text{.}`$
 - Blocks arrive at rate $`\lambda;`$ each goes to miner $`i`$ with probability $`a_i/\sum_j a_j`$ and raises the winner's wealth
   by $`r\text{.}`$
 - Each miner minimizes $`\mathrm{E}[g_i(X_i(T))]\text{.}`$ Initial wealth is $`N(90,5^2),`$ independent across miners.
@@ -55,19 +56,25 @@ $`X_i\leftarrow X_ie^{-u_i\Delta t},`$ so wealth stays positive.
 
 The numerical example of [Li, Reppen and Sircar (2024)](https://doi.org/10.1287/mnsc.2023.4798).
 
-**Same as the paper:** initial wealth $`N(90,5^2),`$ reward $`r=3`$ per block, horizon 90 days, power (CRRA) utility with
-$`\gamma=0.8`$ (game A).
+**Same as the paper** (the parameters of its Figure 1):
 
-**Matched to the finite game:**
+- initial wealth $`N(90,5^2)`$
+- reward $`r=3`$ per block
+- horizon $`T=90`$ days
+- cost $`c=2\times10^{-5}`$ per unit of hash rate and time
+- blocks per miner: 0.1427 a day on average (in the paper, one block every $`K^{-1}=0.007`$ days among $`M+1=1001`$ miners)
+- power (CRRA) utility with $`\gamma=0.8`$ (game A)
 
-| | Paper | Here | How |
-|---|---|---|---|
-| Time | in days: horizon 90 | in units of 90 days: horizon $`T=1`$ | change of unit |
-| Effort | the paper's unit | $`10^4`$ of the paper's units | change of unit; the win probabilities $`a_i/\sum_ja_j`$ do not change |
-| Cost of effort | $`2\times10^{-5}`$ per unit of effort per day | $`c=18`$ per unit of effort per unit of time | the same cost in the new units: $`2\times10^{-5}\cdot10^4\cdot90=18`$ |
-| Miners | $`M+1=1001,`$ mean field | $`N=4`$ | finite-player game |
-| Block rate | one block every $`K^{-1}=0.007`$ days in the whole network (about 143 a day) | $`\lambda=51.4`$ blocks per unit of time, in total | each miner keeps the paper's rate per miner, $`1/((M+1)K^{-1})=0.1427`$ blocks a day: $`\lambda=4\cdot90\cdot0.1427`$ |
-| Utility | power (CRRA) | CRRA, and a CARA version of each game | CARA uses absolute risk aversion $`\gamma_i/90,`$ the CRRA miner's at wealth 90, and has an analytic Nash |
+**Different:**
+
+- 4 miners instead of the paper's mean field of 1001
+- a CARA version of each game, with absolute risk aversion $`\gamma_i/90`$ (the CRRA miner's at wealth 90), which has an
+  analytic Nash
+
+The paper's time unit is a day: its block interval $`K^{-1}=0.007`$ is about 10 minutes. In the code, time is measured
+in units of 90 days and effort in units of $`10^4,`$ so $`T=1,`$
+$`c=2\times10^{-5}\cdot10^4\cdot90=18`$ and the four miners together find $`\lambda=4\cdot90\cdot0.1427=51.4`$ blocks per unit
+of time.
 
 Game A uses the paper's miners; game B changes only the costs and risk aversions.
 
