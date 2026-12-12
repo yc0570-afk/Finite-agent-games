@@ -274,7 +274,9 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual(fp._sobolev_form(config, 0), 'residual_log')
         # Package 20261204b moved the version to 13 (ruin_penalty, ruin_threshold), 20261204c to 14 (crra_costs,
         # crra_risk_aversions); 13, 12 and 11 stay readable.
-        self.assertEqual(fp.CHECKPOINT_VERSION, 14)
+        self.assertEqual(fp.CHECKPOINT_VERSION, 17)                 # package 20261211a
+        self.assertIn(15, fp.READABLE_CHECKPOINTS)
+        self.assertIn(14, fp.READABLE_CHECKPOINTS)
         self.assertIn(13, fp.READABLE_CHECKPOINTS)
         self.assertIn(12, fp.READABLE_CHECKPOINTS)
         self.assertIn(11, fp.READABLE_CHECKPOINTS)

@@ -17,8 +17,9 @@ import torch
 
 from .crra_actor import BoundedActor
 from .crra_evaluation import compare_costs, common_initial_critic_check, evaluate_profile
-from .model import GameConfig, MiningGame
-from .networks import EffortActor, PolicyProfile, SpendingRateActor, ValueCritic
+from .model import GameConfig, MiningGame, initial_median, network_wealth
+from .networks import (EffortActor, PolicyProfile, RelativeValueCritic, ScaledValueCritic, SpendingRateActor,
+                       ValueCritic)
 from .simulator import simulate
 from .sobolev_nash import ScorePolicyEvaluator, SobolevNashConfig, profile_fingerprint
 from .training import (ACTOR_LOSSES, NEAR_ZERO_RULES, PG_RULES, TARGET_RULES, TARGET_STEP_RULES, actor_targets, critic_gradient_components,
@@ -240,20 +241,30 @@ def make_profile(game, config):
     """Capped model: bounded actors starting at initial_action. General model:
     spending-rate actors whose effort equals initial_action at the median
     initial wealth (a = u x / c with constant initial u)."""
+    wealth = network_wealth(game.config)
     if is_general_model(game):
-        median = math.exp(game.config.initial_mean)
+        median = initial_median(game.config)
         return PolicyProfile([
-            SpendingRateActor(game.n, i, cost, config.width, cost * config.initial_action / median)
+            SpendingRateActor(game.n, i, cost, config.width, cost * config.initial_action / median, wealth=wealth)
             for i, cost in enumerate(game.config.costs)])
     if is_uncapped(game):          # general linear model: wealth may be negative
-        return PolicyProfile([EffortActor(game.n, i, config.width, config.initial_action)
+        return PolicyProfile([EffortActor(game.n, i, config.width, config.initial_action, wealth=wealth)
                               for i in range(game.n)])
     return PolicyProfile([BoundedActor(game.n, config.width, config.initial_action, cap)
                           for cap in game.config.action_caps])
 
 
-def make_critic(game, player, width):
-    return ValueCritic(game, player, width, log_features=is_general_model(game))
+def make_critic(game, player, width, form='additive'):
+    """ValueCritic (form 'additive', V = g + (T - t) N); package 20261208a, RelativeValueCritic (form 'relative',
+    V = g (1 + (T - t) N), CARA only); package 20261209a, ScaledValueCritic (form 'scaled', V = g + s (T - t) N with
+    s = g' / g'(xbar), every model)."""
+    if form == 'additive':
+        return ValueCritic(game, player, width, log_features=is_general_model(game))
+    if form == 'relative':
+        return RelativeValueCritic(game, player, width, log_features=is_general_model(game))
+    if form == 'scaled':
+        return ScaledValueCritic(game, player, width, log_features=is_general_model(game))
+    raise ValueError("critic form must be 'additive', 'relative' or 'scaled'")
 
 
 class Arm:

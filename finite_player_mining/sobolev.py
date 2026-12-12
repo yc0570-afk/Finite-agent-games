@@ -107,6 +107,13 @@ def weighted_sobolev_integrand(gradient, diagonal, score, target, weight=None, w
             - 2 * (weight * gradient_bar * gradient).sum(dim=1, keepdim=True))
 
 
+def _critic_features(critic, state):
+    """The wealth inputs of the critic's correction network (its own standardization, if any)."""
+    if callable(getattr(critic, 'features', None)):
+        return critic.features(state)
+    return wealth_features(state, getattr(critic, 'log_features', False))
+
+
 def _inputs(t, x, n=None):
     if not isinstance(x, torch.Tensor) or x.ndim != 2 or min(x.shape) < 1:
         raise ValueError('states must be a nonempty tensor with shape [Q,n]')
@@ -212,12 +219,19 @@ def critic_objective(critic, t, x, y, *, sobolev_weight=0., score=None,
     if y.shape == (x.shape[0],):
         y = y[:, None]
     _output(y, x, 1, 'terminal-return targets')
+    relative = getattr(critic, 'relative', False)
     if sobolev_weight == 0:
         value = _output(critic(t, x), x, 1, 'critic value')
-        mc = (value - y).square().mean()
+        if relative:
+            mc = ((value - y) / critic.regression_scale(x)).square().mean()
+        else:
+            mc = (value - y).square().mean()
         return {'loss': mc, 'mc': mc, 'sobolev': mc.new_zeros(())}
     if score is None or not callable(score):
         raise ValueError('a callable score is required for positive sobolev_weight')
+    if relative and sobolev_form != 'residual':
+        raise ValueError('the relative and scaled critics (packages 20261208a, 20261209a) take the residual Sobolev '
+                         'form in physical coordinates only')
     if spec['weight'] is not None or spec['cv']:
         return _modified_objective(critic, t, x, y, sobolev_weight, score, spec)
     if sobolev_form == 'raw':
@@ -234,8 +248,7 @@ def critic_objective(critic, t, x, y, *, sobolev_weight=0., score=None,
         z = x.log()
 
         def residual_of_z(tt, state):
-            return (critic.horizon - tt) * critic.correction(
-                tt, wealth_features(state.exp(), getattr(critic, 'log_features', False)))
+            return (critic.horizon - tt) * critic.correction(tt, _critic_features(critic, state.exp()))
 
         _, gradient, laplacian = spatial_derivatives(residual_of_z, t, z)
         with torch.no_grad():
@@ -252,8 +265,7 @@ def critic_objective(critic, t, x, y, *, sobolev_weight=0., score=None,
         def residual(tt, state):
             # Evaluate R directly: subtracting g from the full value can lose
             # a small correction and its derivatives in the exponential tails.
-            return (critic.horizon - tt) * critic.correction(
-                tt, wealth_features(state, getattr(critic, 'log_features', False)))
+            return (critic.horizon - tt) * critic.correction(tt, _critic_features(critic, state))
 
         _, gradient, laplacian = spatial_derivatives(residual, t, x)
         with torch.no_grad():
@@ -261,6 +273,12 @@ def critic_objective(critic, t, x, y, *, sobolev_weight=0., score=None,
         sobolev_target = y - terminal
     with torch.no_grad():
         coefficient = _output(score(t, x), x, x.shape[1], 'score').detach()
+    if relative:
+        # V = g (1 + R) (RelativeValueCritic, scale g) or V = g + s R (ScaledValueCritic, scale s = g' / g'(xbar)):
+        # R is regressed on (Y - g) / scale, so the identity takes that target (h = E[(Y - g) / scale | t, x]).
+        scale = critic.regression_scale(x)
+        mc = ((value - y) / scale).square().mean()
+        return _with_sobolev(mc, sobolev_weight, gradient, laplacian, coefficient, sobolev_target / scale)
     mc = (value - y).square().mean()
     return _with_sobolev(mc, sobolev_weight, gradient, laplacian, coefficient, sobolev_target)
 
@@ -271,7 +289,6 @@ def _modified_objective(critic, t, x, y, sobolev_weight, score, spec):
     if not isinstance(critic, ValueCritic):
         raise TypeError('the weighted and control-variate Sobolev forms require a ValueCritic')
     value = _output(critic(t, x), x, 1, 'critic value')
-    features = getattr(critic, 'log_features', False)
     if spec['base'] == 'residual_log':
         if not callable(getattr(score, 'log_score', None)):
             raise TypeError('residual_log Sobolev forms require a log-coordinate score (LogScoreNetwork)')
@@ -280,7 +297,7 @@ def _modified_objective(critic, t, x, y, sobolev_weight, score, spec):
         z = x.log()
 
         def residual_of_z(tt, state):
-            return (critic.horizon - tt) * critic.correction(tt, wealth_features(state.exp(), features))
+            return (critic.horizon - tt) * critic.correction(tt, _critic_features(critic, state.exp()))
 
         residual, gradient, diagonal = spatial_derivatives_diagonal(residual_of_z, t, z)
         with torch.no_grad():
@@ -288,7 +305,7 @@ def _modified_objective(critic, t, x, y, sobolev_weight, score, spec):
         weight = weight_derivative = None
     else:
         def residual_of_x(tt, state):
-            return (critic.horizon - tt) * critic.correction(tt, wealth_features(state, features))
+            return (critic.horizon - tt) * critic.correction(tt, _critic_features(critic, state))
 
         residual, gradient, diagonal = spatial_derivatives_diagonal(residual_of_x, t, x)
         with torch.no_grad():
@@ -379,15 +396,28 @@ class ReferenceScore:
         return torch.logsumexp(components, dim=-1).sum(dim=-1, keepdim=True)
 
 
-class ScoreNetwork(nn.Module):
-    """A shared time-conditioned, signed score in physical coordinates."""
+def _score_wealth(wealth):
+    if wealth is None:
+        return None
+    center, spread = (float(v) for v in wealth)
+    if not (math.isfinite(center) and math.isfinite(spread) and center > 0 and spread > 0):
+        raise ValueError('wealth standardization needs a finite positive reference wealth and spread')
+    return center, spread
 
-    def __init__(self, n, width=64):
+
+class ScoreNetwork(nn.Module):
+    """A shared time-conditioned, signed score in physical coordinates.
+
+    wealth = (xbar, s) (package 20261208a): the network learns the score of the standardized wealth
+    y = (x - xbar) / s, and forward returns the physical score grad_y log rho_y / s; None: raw wealth."""
+
+    def __init__(self, n, width=64, *, wealth=None):
         super().__init__()
         if (isinstance(n, bool) or not isinstance(n, int) or n < 1
                 or isinstance(width, bool) or not isinstance(width, int) or width < 1):
             raise ValueError('n and width must be positive integers')
         self.n = n
+        self.wealth = _score_wealth(wealth)
         self.network = nn.Sequential(
             nn.Linear(n + 1, width), nn.Tanh(),
             nn.Linear(width, width), nn.Tanh(), nn.Linear(width, n),
@@ -395,7 +425,10 @@ class ScoreNetwork(nn.Module):
 
     def forward(self, t, x):
         t, x = _inputs(t, x, self.n)
-        return self.network(torch.cat((t, x), dim=1))
+        if self.wealth is None:
+            return self.network(torch.cat((t, x), dim=1))
+        center, spread = self.wealth
+        return self.network(torch.cat((t, (x - center) / spread), dim=1)) / spread
 
 
 class LogScoreNetwork(nn.Module):
@@ -408,12 +441,15 @@ class LogScoreNetwork(nn.Module):
     Requires strictly positive wealth (general CRRA model).
     """
 
-    def __init__(self, n, width=64):
+    def __init__(self, n, width=64, *, wealth=None):
         super().__init__()
         if (isinstance(n, bool) or not isinstance(n, int) or n < 1
                 or isinstance(width, bool) or not isinstance(width, int) or width < 1):
             raise ValueError('n and width must be positive integers')
         self.n = n
+        # wealth = (xbar, s) (package 20261208a): the network learns the score of y = (z - log xbar) xbar / s and
+        # log_score returns it times xbar / s (the score in z); None: z itself.
+        self.wealth = _score_wealth(wealth)
         self.network = nn.Sequential(
             nn.Linear(n + 1, width), nn.Tanh(),
             nn.Linear(width, width), nn.Tanh(), nn.Linear(width, n),
@@ -421,7 +457,11 @@ class LogScoreNetwork(nn.Module):
 
     def log_score(self, t, z):
         t, z = _inputs(t, z, self.n)
-        return self.network(torch.cat((t, z), dim=1))
+        if self.wealth is None:
+            return self.network(torch.cat((t, z), dim=1))
+        center, spread = self.wealth
+        scale = center / spread
+        return self.network(torch.cat((t, (z - math.log(center)) * scale), dim=1)) * scale
 
     def forward(self, t, x):
         t, x = _inputs(t, x, self.n)

@@ -37,22 +37,55 @@ def with_ruin_penalty(config: GameConfig, ruin_penalty: float | None = None,
     penalty, threshold = values
     if (penalty > 0) != (threshold > 0):
         raise ValueError("ruin_threshold must be positive when ruin_penalty > 0, and 0 when ruin_penalty = 0")
-    if penalty > 0 and not (config.terminal_cost_kind == "crra" and config.initial_law == "lognormal"):
+    if penalty > 0 and not is_general_crra(config):
         raise ValueError("the low-wealth penalty is for the general CRRA model only")
     return replace(config, ruin_penalty=penalty, ruin_threshold=threshold)
 
 
-def with_crra_parameters(config: GameConfig, costs=None, risk_aversions=None) -> GameConfig:
+def with_crra_parameters(config: GameConfig, costs=None, risk_aversions=None, reward=None,
+                         block_rate=None) -> GameConfig:
     """config with other costs and/or relative risk aversions (package 20261204c: the --costs and --risk-aversions
     options of the general CRRA game); None keeps the preset's. One value per player; costs finite and positive,
-    risk aversions in (0, 1) (the power utility of the general CRRA game). MiningGame and FDGame check again."""
-    if costs is None and risk_aversions is None:
+    risk aversions in (0, 1) (the power utility of the general CRRA game). Package 20261210a: also the reward r of
+    a block and the block rate K (--reward, --block-rate; finite and positive; None keeps the preset's 0.5 and 2),
+    e.g. the parameters of Li, Reppen and Sircar (2024) in units of 90 days. MiningGame and FDGame check again.
+    The general CRRA game only (the FD scripts); with_game_parameters also takes the CARA game."""
+    if costs is None and risk_aversions is None and reward is None and block_rate is None:
         return config
-    if not (config.terminal_cost_kind == "crra" and config.initial_law == "lognormal"):
-        raise ValueError("costs and risk aversions can be set for the general CRRA model only")
+    if not is_general_crra(config):
+        raise ValueError("costs, risk aversions, the reward and the block rate can be set for the general CRRA "
+                         "model only")
+    return with_game_parameters(config, costs, risk_aversions, reward, block_rate)
+
+
+def is_cara_euler(config: GameConfig) -> bool:
+    """The CARA games of fictitious play (four_player_participation, ten_player_participation): exponential utility,
+    Euler drift, no action cap."""
+    return (config.terminal_cost_kind == "cara" and config.drift_scheme == "euler" and config.action_caps is None)
+
+
+def with_game_parameters(config: GameConfig, costs=None, risk_aversions=None, reward=None,
+                         block_rate=None) -> GameConfig:
+    """with_crra_parameters for the general CRRA game and, from package 20261210b, the CARA game: other costs,
+    risk aversions, reward r and block rate K (None keeps the preset's). One value per player; costs, reward and
+    block rate finite and positive; risk aversions in (0, 1) for CRRA (relative), finite and positive for CARA
+    (absolute). Every other game: an error if any is given."""
+    if costs is None and risk_aversions is None and reward is None and block_rate is None:
+        return config
+    crra = is_general_crra(config)
+    if not (crra or is_cara_euler(config)):
+        raise ValueError("costs, risk aversions, the reward and the block rate can be set for the general CRRA "
+                         "and the CARA models only")
     fields = {}
-    for name, values, ok in (("costs", costs, lambda v: v > 0),
-                             ("risk_aversions", risk_aversions, lambda v: 0 < v < 1)):
+    for name, value in (("reward", reward), ("block_rate", block_rate)):
+        if value is None:
+            continue
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
+            raise ValueError(f"{name} must be finite and positive; got {value!r}")
+        fields[name] = float(value)
+    gamma_ok = (lambda v: 0 < v < 1) if crra else (lambda v: v > 0)
+    gamma_text = "in (0, 1)" if crra else "positive (CARA: absolute risk aversion)"
+    for name, values, ok in (("costs", costs, lambda v: v > 0), ("risk_aversions", risk_aversions, gamma_ok)):
         if values is None:
             continue
         values = tuple(values)
@@ -60,7 +93,8 @@ def with_crra_parameters(config: GameConfig, costs=None, risk_aversions=None) ->
             raise ValueError(f"{name}: {len(config.costs)} values expected, one per player, got {len(values)}")
         for v in values:
             if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or not ok(v):
-                raise ValueError(f"{name}: costs must be finite and positive, risk aversions in (0, 1); got {v!r}")
+                raise ValueError(f"{name}: costs must be finite and positive, risk aversions {gamma_text}; "
+                                 f"got {v!r}")
         fields[name] = tuple(float(v) for v in values)
     return replace(config, **fields)
 
@@ -68,6 +102,58 @@ def with_crra_parameters(config: GameConfig, costs=None, risk_aversions=None) ->
 def evenly_spaced(low: float, high: float, count: int) -> tuple[float, ...]:
     """count values from low to high inclusive, evenly spaced."""
     return tuple(low + (high - low) * i / (count - 1) for i in range(count))
+
+
+def is_general_crra(config: GameConfig) -> bool:
+    """The general CRRA game: power utility, no action cap, exponential (no-overdraft) drift; initial law lognormal
+    (the presets) or, from package 20261208a, Gaussian (with_initial_wealth)."""
+    return (config.terminal_cost_kind == "crra" and config.action_caps is None
+            and config.drift_scheme == "exponential" and config.initial_law in ("lognormal", "gaussian"))
+
+
+def with_initial_wealth(config: GameConfig, mean: float | None = None, std: float | None = None) -> GameConfig:
+    """config with every miner's initial wealth N(mean, std^2), independent across miners (package 20261208a: the
+    --initial-wealth-mean and --initial-wealth-std options); both None: config unchanged. Both or neither, mean and
+    std finite and positive. Also sets reference_wealth = mean and wealth_spread = std (see GameConfig). CARA, the
+    general linear game and the general CRRA game (whose wealth must stay positive: mean >= 8 std)."""
+    if (mean is None) != (std is None):
+        raise ValueError("give the initial wealth mean and standard deviation together (both or neither)")
+    if mean is None:
+        return config
+    values = []
+    for name, value in (("initial wealth mean", mean), ("initial wealth standard deviation", std)):
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
+            raise ValueError(f"{name} must be finite and positive")
+        values.append(float(value))
+    mean, std = values
+    kind = config.terminal_cost_kind
+    if not (kind in ("cara", "linear") and config.drift_scheme == "euler" and config.action_caps is None
+            or is_general_crra(config)):
+        raise ValueError("the initial wealth can be set for CARA, the general linear game and the general CRRA "
+                         "game only")
+    return replace(config, initial_law="gaussian", initial_mean=mean, initial_std=std,
+                   reference_wealth=mean, wealth_spread=std)
+
+
+def initial_median(config: GameConfig) -> float:
+    """Median of every miner's initial wealth: initial_mean (Gaussian law), exp(initial_mean) (lognormal law)."""
+    if config.initial_law == "gaussian":
+        return float(config.initial_mean)
+    if config.initial_law == "lognormal":
+        return math.exp(config.initial_mean)
+    raise ValueError("the shifted-lognormal law has no common median")
+
+
+def network_wealth(config: GameConfig):
+    """(reference wealth, spread) of the networks' standardized inputs, or None: raw inputs (the default)."""
+    if config.reference_wealth == 0:
+        return None
+    return float(config.reference_wealth), float(config.wealth_spread)
+
+
+def rate_scale(config: GameConfig) -> float:
+    """The wealth xbar of the spending-rate actors' native quantity u xbar (1 by default: u itself)."""
+    return float(config.reference_wealth) if config.reference_wealth > 0 else 1.0
 
 
 @dataclass(frozen=True)
@@ -93,6 +179,13 @@ class GameConfig:
     # U(x) - ruin_penalty * ((ruin_threshold - x)_+ / ruin_threshold)^4; 0 = none (every other model).
     ruin_penalty: float = 0.0
     ruin_threshold: float = 0.0
+    # Package 20261208a (with_initial_wealth): reference wealth xbar > 0 and spread s of initial wealth N(xbar, s^2).
+    # The networks see (x - xbar) / s (and, with log features, (log x - log xbar) xbar / s), the spending-rate actors
+    # of the general CRRA game learn u xbar = c a xbar / x, and the CARA cost is exp(-gamma (x - xbar)) / gamma: the
+    # usual CARA cost times the constant exp(gamma xbar) > 0, which changes no preference, best response or
+    # equilibrium. 0 and 1 (default): none of this, as every earlier package.
+    reference_wealth: float = 0.0
+    wealth_spread: float = 1.0
 
     @classmethod
     def three_player(cls) -> GameConfig:
@@ -228,6 +321,13 @@ class MiningGame:
             raise ValueError("reward must be positive")
         if config.initial_std < 0:
             raise ValueError("initial_std must be nonnegative")
+        if not (math.isfinite(config.reference_wealth) and config.reference_wealth >= 0
+                and math.isfinite(config.wealth_spread) and config.wealth_spread > 0):
+            raise ValueError("reference_wealth must be finite and nonnegative and wealth_spread finite and positive")
+        if config.reference_wealth == 0 and config.wealth_spread != 1:
+            raise ValueError("wealth_spread needs a positive reference_wealth")
+        if config.reference_wealth > 0 and config.terminal_cost_kind not in ("cara", "linear", "crra"):
+            raise ValueError("reference_wealth is for CARA, linear and CRRA terminal costs only")
         params = (
             config.horizon,
             config.block_rate,
@@ -280,11 +380,14 @@ class MiningGame:
                 raise ValueError("CRRA terminal costs do not accept mixture parameters")
             capped = (config.action_caps is not None and config.initial_law == "shifted_lognormal"
                       and config.drift_scheme == "euler")
-            general = (config.action_caps is None and config.initial_law == "lognormal"
-                       and config.drift_scheme == "exponential")
+            general = is_general_crra(config)
             if not (capped or general):
                 raise ValueError("CRRA requires either action_caps + shifted_lognormal + euler drift "
-                                 "(capped model) or no caps + lognormal + exponential drift (general model)")
+                                 "(capped model) or no caps + lognormal (or Gaussian) + exponential drift "
+                                 "(general model)")
+            if general and config.initial_law == "gaussian" and not config.initial_mean >= 8 * config.initial_std:
+                raise ValueError("a Gaussian initial law of the general CRRA game needs mean >= 8 standard "
+                                 "deviations (positive wealth)")
             if config.ruin_penalty != 0 and not general:
                 raise ValueError("the low-wealth penalty is for the general CRRA model only")
             if general and any(gamma >= 1 for gamma in config.risk_aversions):
@@ -319,6 +422,8 @@ class MiningGame:
                              generator=generator).to(device=device)
         transformed = normal * self.config.initial_std + self.config.initial_mean
         if self.config.initial_law == "gaussian":
+            if self.config.terminal_cost_kind == "crra" and (transformed <= 0).any():
+                raise FloatingPointError("Nonpositive Gaussian initial wealth in the general CRRA game")
             return transformed
         if self.config.initial_law == "lognormal":
             state = transformed.exp()
@@ -347,6 +452,12 @@ class MiningGame:
     def _weights_like(self, ref: torch.Tensor) -> torch.Tensor:
         return torch.as_tensor(self.config.mixture_weights, dtype=ref.dtype, device=ref.device)
 
+    def _cara_wealth(self, x: torch.Tensor) -> torch.Tensor:
+        """x - reference_wealth in the CARA cost exp(-gamma (x - xbar)) / gamma (x itself by default)."""
+        if self.config.terminal_cost_kind == "cara" and self.config.reference_wealth != 0:
+            return x - self.config.reference_wealth
+        return x
+
     def terminal_cost(self, x: torch.Tensor) -> torch.Tensor:
         if x.shape[-1] != self.n:
             raise ValueError(f"last dimension must be n={self.n}")
@@ -367,7 +478,7 @@ class MiningGame:
                 depth = (self.config.ruin_threshold - x).clamp_min(0.0) / self.config.ruin_threshold
                 cost = cost + self.config.ruin_penalty * depth.pow(4)
             return cost
-        low = torch.exp(-gammas * x) / gammas
+        low = torch.exp(-gammas * self._cara_wealth(x)) / gammas
         if self.config.terminal_cost_kind == "cara":
             return low
         high_gammas = self._high_gammas_like(x)
@@ -389,7 +500,7 @@ class MiningGame:
                 depth = (threshold - x).clamp_min(0.0) / threshold
                 gradient = gradient - (4.0 * self.config.ruin_penalty / threshold) * depth.pow(3)
             return gradient
-        low = -torch.exp(-gammas * x)
+        low = -torch.exp(-gammas * self._cara_wealth(x))
         if self.config.terminal_cost_kind == "cara":
             return low
         high_gammas = self._high_gammas_like(x)
@@ -478,7 +589,7 @@ class MiningGame:
             return -x + tau * (costs * actions - self.config.reward * lambdas)
         jump_term = torch.exp(-gammas * self.config.reward) - 1.0
         exponent = tau * (gammas * costs * actions + lambdas * jump_term)
-        low = torch.exp(-gammas * x) / gammas * torch.exp(exponent)
+        low = torch.exp(-gammas * self._cara_wealth(x)) / gammas * torch.exp(exponent)
         if self.config.terminal_cost_kind == "cara":
             return low
         high_gammas = self._high_gammas_like(x)
@@ -512,7 +623,7 @@ class MiningGame:
             return -torch.ones_like(x + tau * actions)
         jump_term = torch.exp(-gammas * self.config.reward) - 1.0
         exponent = tau * (gammas * costs * actions + lambdas * jump_term)
-        low = -torch.exp(-gammas * x) * torch.exp(exponent)
+        low = -torch.exp(-gammas * self._cara_wealth(x)) * torch.exp(exponent)
         if self.config.terminal_cost_kind == "cara":
             return low
         high_gammas = self._high_gammas_like(x)

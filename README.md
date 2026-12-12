@@ -1,26 +1,33 @@
 # Finite-player mining games: damped fictitious play with neural best responses
 
-Approximate Nash equilibria of an $`N`$-player continuous-time mining game with CARA, risk-neutral (linear) and CRRA
-utilities, all computed with the same algorithm. CARA and linear are checked against the analytic Nash, four-player
-CRRA against a finite-difference (FD) solution of the HJB system.
+Approximate Nash equilibria of the $`N`$-player continuous-time mining game of Li, Reppen and Sircar, with CARA,
+risk-neutral (linear) and CRRA utilities, all computed with the same algorithm. The main setting is the numerical
+example of their paper: initial wealth $`N(90,5^2)`$ and a 90-day horizon. CARA is checked against the analytic Nash,
+four-player CRRA against a finite-difference (FD) solution of the HJB system.
 
 **Method** ([§1](#1-method))
 
 1. Damped simultaneous fictitious play, $`\eta=0.5,`$ 60 rounds: all players best-respond to the same profile and move
-   together. Its fixed points are the Nash equilibria, and a linearization at the Nash point gives the damping threshold.
+   together. Its fixed points are the Nash equilibria.
 2. Best responses by a model-based actor–critic: the critic evaluates the current policy by Monte Carlo regression
    on realized costs, and the actor moves halfway to the pointwise minimizer of the Hamiltonian.
 3. Exponential actor $`a=e^f`$ from a random start: positive and smooth, with a nonzero gradient at every effort level.
-4. Sobolev critic: fitted on values and, through a score-based identity, on gradients.
+4. Scaled Sobolev critic: the terminal cost plus a correction in units of its marginal value, so that the fitting error
+   counts in wealth under all three utilities; fitted on values and, through a score-based identity, on gradients.
+5. Wealth inputs on the scale of the game: every network reads $`(x-90)/40,`$ scaled to the range that wealth covers
+   over the 90 days rather than to the initial spread 5.
 
 **Results** ([§2](#2-results))
 
-- Ten players, CARA and linear: the relative effort error against the analytic Nash on held-out games is 0.341% and
-  0.423%, and the set of active miners is right in 99.995% and 99.983% of the states.
-- Four players, CRRA with a low-wealth penalty: 2.39% against the FD equilibrium, whose own error is about 1.9%, and
-  2.0–3.5% over six equilibrium structures. The Sobolev critic helps here: with a value-only critic the error is 4.70%.
-- Ten players, CRRA: no significant gain in the last ten rounds; final probes find cost reductions of about
-  $`2\times10^{-3}`$ for two of the ten miners.
+- Four players, the paper's setting, no low-wealth penalty: 0.26% (identical miners) and 0.35% (heterogeneous miners)
+  against the analytic Nash under CARA; 0.37% and 0.32% against the FD equilibrium under CRRA, whose 41- and 61-point
+  solutions differ by 0.11% and 0.38%.
+- The input scale matters: with the initial spread 5 the errors are 1.13% and 2.39% (CARA) and 0.56% and 0.64% (CRRA),
+  and the runs need 29 to 57 rounds instead of 4 to 11 to get below 1%, or do not get there in 60 (CARA, game B). Under
+  CARA, where the Nash effort does not depend on wealth, a miner's effort in the first 9 days varies across simulated
+  games by up to 21% with the narrow scale and by less than 1% with the wide one.
+- Other games with initial wealth $`N(90,5^2)`$ (block rate 2, reward 0.5): ten players, 0.30% (CARA) and 0.33%
+  (linear) against the analytic Nash; four-player CRRA 0.40% against FD.
 
 **Contents.** [§0 Game](#0-the-game) · [§1 Method](#1-method) · [§2 Results](#2-results) ·
 [Results index](results/README.md)
@@ -29,40 +36,36 @@ CRRA against a finite-difference (FD) solution of the HJB system.
 
 ## 0. The game
 
-- $`N`$ miners with wealth $`X_i(t),`$ $`t\in[0,T],`$ $`T=1\text{.}`$ Miner $`i`$ chooses an effort $`a_i(t,X)\ge0,`$ a feedback on time
-  and the whole wealth vector, and pays for it: $`dX_i=-c_i\,a_i\,dt\text{.}`$
-- Blocks arrive at rate $`\lambda=2;`$ each goes to miner $`i`$ with probability $`a_i/\sum_j a_j`$ and raises the winner's
-  wealth by $`r=0.5\text{.}`$
-- Each miner minimizes $`\mathrm{E}[g_i(X_i(T))]\text{.}`$
+- $`N`$ miners with wealth $`X_i(t),`$ $`t\in[0,T].`$ Miner $`i`$ chooses an effort $`a_i(t,X)\ge0,`$ a feedback on time and the
+  whole wealth vector, and pays for it: $`dX_i=-c_i\,a_i\,dt\text{.}`$
+- Blocks arrive at rate $`\lambda;`$ each goes to miner $`i`$ with probability $`a_i/\sum_j a_j`$ and raises the winner's wealth
+  by $`r\text{.}`$
+- Each miner minimizes $`\mathrm{E}[g_i(X_i(T))]\text{.}`$ Initial wealth is $`N(90,5^2),`$ independent across miners.
 
-| Utility | Terminal cost $`g_i(x)`$ | Initial wealth | Reference solution |
+| Utility | Terminal cost $`g_i(x)`$ | Reference solution |
+|---|---|---|
+| CARA | $`e^{-\gamma_i x}/\gamma_i`$ | analytic Nash |
+| linear | $`-x`$ | analytic Nash |
+| CRRA | $`-(x^{1-\gamma_i}-1)/(1-\gamma_i),`$ $`\gamma_i\in(0,1)`$ | FD solution (four players) |
+
+Under CRRA the simulator holds the spending rate $`u_i=c_ia_i/X_i`$ fixed over each time step,
+$`X_i\leftarrow X_ie^{-u_i\Delta t},`$ so wealth stays positive.
+
+### The paper's setting
+
+The numerical example of [Li, Reppen and Sircar (2024)](https://doi.org/10.1287/mnsc.2023.4798): one block every $`K^{-1}=0.007`$ days in a network of $`M+1=1001`$
+miners, reward $`r=3,`$ cost $`2\times10^{-5}`$ per unit of effort per day, horizon 90 days, risk aversion $`\gamma=0.8,`$
+initial wealth $`N(90,5^2)\text{.}`$ Time is measured in units of 90 days ($`T=1`$) and effort in units of $`10^4,`$ so the
+cost is $`c=18\text{.}`$ Each miner keeps the paper's block rate per miner, $`1/((M+1)K^{-1})=0.1427`$ per day, so the
+total rate is $`\lambda=N\cdot90\cdot0.1427=51.4`$ for four miners.
+
+| Game | Costs $`c_i`$ | Risk aversions $`\gamma_i`$ (CRRA) | Nash efforts (CARA) |
 |---|---|---|---|
-| CARA | $`e^{-\gamma_i x}/\gamma_i`$ | $`N(1,0.5^2)`$ | analytic Nash |
-| linear | $`-x`$ | $`N(1,0.5^2)`$ | analytic Nash |
-| CRRA | $`-\tilde U_i(x),`$ below | lognormal, mean 1, sd 0.5 | FD solution (four players) |
+| A, the paper's miners | 18 each | 0.8 each | 1.584 each |
+| B, heterogeneous | 18, 27, 22.5, 58.5 | 0.2, 0.4, 0.6, 0.8 | 2.125, 0.908, 1.502, 0 |
 
-CRRA uses the power utility of Li, Reppen and Sircar with a low-wealth penalty:
-
-```math
-\tilde U_i(x)=\frac{x^{1-\gamma_i}-1}{1-\gamma_i}-M\Big(\frac{(L-x)_+}{L}\Big)^4,\qquad \gamma_i\in(0,1),\quad M=10,\quad L=0.2\text{.}
-```
-
-Above $`L`$ it is the power utility; below $`L`$ the quartic term makes ending poor costly (why the penalty, its
-properties and how much it changes the game: §2.2). The simulator holds the
-spending rate $`u_i=c_ia_i/X_i`$ fixed over each time step, $`X_i\leftarrow X_ie^{-u_i\Delta t},`$ so wealth stays
-positive.
-
-The games of §2:
-
-| Utility | Players | Costs $`c_i`$ | Risk aversions $`\gamma_i`$ | Active miners at the reference equilibrium |
-|---|---|---|---|---|
-| CARA | 10 | 0.2 to 0.3, evenly spaced | 0.25 to 0.75, evenly spaced | 1–6 (analytic Nash) |
-| linear | 10 | 0.2 to 0.3, evenly spaced | none | 1–7 (analytic Nash) |
-| CRRA | 10 | 0.2 to 0.3, evenly spaced | 0.2 to 0.8, evenly spaced | no reference solution (§2.4) |
-| CRRA (game C) | 4 | 0.2, 0.3, 0.25, 0.65 | 0.2, 0.4, 0.6, 0.8 | 1–3 (FD equilibrium); miner 4 barely mines, effort RMS $`10^{-4}`$ |
-
-In the ten-player games costs and risk aversions both rise with the miner's index, so costlier miners are more risk
-averse. §2.3 adds five other four-player CRRA games.
+The CARA versions use the absolute risk aversion $`\gamma_i/90,`$ that of the CRRA miner at the initial wealth. In game B
+miner 4 does not mine, in the analytic Nash and in the FD equilibrium.
 
 Under CARA and linear utility the Nash equilibrium is constant in time and wealth: it is the equilibrium of a static
 contest. With $`\theta_i=\gamma_ic_i/(\lambda(1-e^{-\gamma_ir}))`$ (CARA) or $`\theta_i=c_i/(\lambda r)`$ (linear),
@@ -71,12 +74,13 @@ contest. With $`\theta_i=\gamma_ic_i/(\lambda(1-e^{-\gamma_ir}))`$ (CARA) or $`\
 a_i^*=A\,(1-\theta_iA)_+,\qquad A=\sum_ja_j^*=\frac{m-1}{\sum_{j\ \text{active}}\theta_j},
 ```
 
-where the $`m`$ active miners are those with $`\theta_iA<1\text{.}`$ The Nash efforts:
+where the $`m`$ active miners are those with $`\theta_iA<1\text{.}`$
 
-| Miner | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8–10 | Total $`A`$ |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| CARA | 0.976 | 0.812 | 0.644 | 0.472 | 0.297 | 0.117 | 0 | 0 | 3.32 |
-| linear | 0.975 | 0.825 | 0.675 | 0.525 | 0.375 | 0.225 | 0.075 | 0 | 3.67 |
+### Other games
+
+Block rate $`\lambda=2,`$ reward $`r=0.5,`$ $`T=1,`$ initial wealth $`N(90,5^2)\text{:}`$ ten players with costs 0.2 to 0.3, evenly spaced
+(CARA with risk aversions 0.25 to 0.75, evenly spaced: 6 active miners; linear: 7 active miners), and a four-player CRRA
+game C with costs 0.2, 0.3, 0.25, 0.65 and risk aversions 0.2, 0.4, 0.6, 0.8. Here wealth barely moves over the game.
 
 ## 1. Method
 
@@ -88,8 +92,8 @@ where the $`m`$ active miners are those with $`\theta_iA<1\text{.}`$ The Nash ef
 
 Against frozen rivals, repeat steps 1–4:
 
-**1. Critic.** $`V_i(t,x)=g_i(x_i)+(T-t)\,N_i(t,x),`$ fitted on the realized terminal costs of fresh games with the loss
-of §1.4.
+**1. Critic.** $`V_i(t,x)=g_i(x_i)+w_i(x_i)\,(T-t)\,N_i(t,x),`$ fitted on the realized terminal costs of fresh games with
+the loss of §1.4.
 
 **2. Hamiltonian.** With $`G_{ii}=\partial_{x_i}V_i,`$ $`Z_{ij}=V_i(x+re_j)-V_i(x)`$ and rival efforts frozen,
 
@@ -146,12 +150,12 @@ a_i(t,x)=\exp\big(\min(f_i(t,x),\log 50)\big)\text{.}
 
 So the effort is positive without a projection, and since $`\partial a/\partial f=a>0,`$ a player whose effort has
 fallen still gets a gradient. The cap at 50 is a numerical safeguard against $`e^f`$ blowing up early in training; it
-does not bind near equilibrium (the Nash efforts of §0 are below 1). Under CRRA the network outputs the log of the
+does not bind near equilibrium (the Nash efforts of §0 are below 3). Under CRRA the network outputs the log of the
 spending rate $`u_i=c_ia_i/X_i`$ (§0) instead, with the same cap. The effort error below stays in effort; in $`\ell`$
 the efforts inside the logarithms become spending rates.
 
-**Random start.** The initial $`f_i`$ is a network at its random initialization. For seed 0 the ten players' mean
-initial efforts range from 0.32 to 3.54 (total 11.8; the Nash totals are 3.32 for CARA and 3.67 for linear).
+**Random start.** The initial $`f_i`$ is a network at its random initialization. In game B (CARA, seed 0) the four
+miners' mean initial efforts are 0.96, 0.81, 0.71 and 1.39.
 
 **Loss.** The actor is fitted to the targets $`y`$ (the $`q`$ of §1.2, step 3) on the states of fresh games:
 
@@ -159,7 +163,7 @@ initial efforts range from 0.32 to 3.54 (total 11.8; the Nash totals are 3.32 fo
 L(f)=\frac{(a(f)-y)^2}{\sigma^2}+0.03\,\ell(f),
 ```
 
-where $`\sigma`$ is the RMS (root mean square, §1.6) of the targets (at least 0.05) and, with the target clipped to
+where $`\sigma`$ is the RMS (root mean square, §1.7) of the targets (at least 0.05) and, with the target clipped to
 $`[10^{-4},50]`$ inside the logarithm,
 
 ```math
@@ -173,25 +177,60 @@ $`[10^{-4},50]`$ inside the logarithm,
   gradient $`2(f-\log y)`$ does not shrink with $`a,`$ so it pulls such a player back; its small weight keeps it
   secondary elsewhere.
 - A target at zero (step 3 cuts at zero) has no logarithm. For $`y\le10^{-3}`$ the one-sided term therefore only asks
-  for $`a\le10^{-3},`$ the activity threshold of §1.6.
+  for $`a\le10^{-3},`$ the activity threshold of §1.7.
 
 ### 1.4 Critic
 
-The critic's residual $`R=(T-t)N`$ has label $`Y-g\text{:}`$ the realized terminal cost minus the terminal cost at the current
-state. The best response uses the critic's derivatives, so the loss is $`\mathrm{MSE}+\beta S,`$ $`\beta=0.1,`$ with
+The critic is the terminal cost plus a correction scaled by the marginal value of terminal wealth:
 
 ```math
-S=\mathrm{E}\big[\,|\nabla R|^2+2\,(Y-g)\,(\Delta R+\nabla R\cdot s)\,\big],\qquad s=\nabla_x\log p_t(x)\text{.}
+V_i(t,x)=g_i(x_i)+w_i(x_i)\,(T-t)\,N_i(t,x),\qquad w_i(x)=\frac{g_i'(x)}{g_i'(\bar x)},\qquad \bar x=90\text{.}
+```
+
+So $`w_i=1`$ (linear), $`w_i(x)=e^{-\gamma_i(x-\bar x)}`$ (CARA) and $`w_i(x)=(x/\bar x)^{-\gamma_i}`$ (CRRA). Every
+regression is on $`(V_i-Y)/w_i,`$ with $`Y`$ the realized terminal cost: the error is measured in units of terminal
+wealth, so the states where the marginal value is large (low wealth) do not dominate the fit. A positive weight that
+depends only on the state does not change the minimizer $`\mathrm{E}[Y\mid t,x];`$ it changes which states the network
+fits first.
+
+The residual $`R=(T-t)N_i`$ has label $`\tilde Y=(Y-g_i)/w_i\text{.}`$ The best response uses the critic's derivatives, so the
+loss is $`\mathrm{MSE}+\beta S,`$ $`\beta=0.1,`$ with
+
+```math
+S=\mathrm{E}\big[\,|\nabla R|^2+2\,\tilde Y\,(\Delta R+\nabla R\cdot\psi)\,\big],\qquad \psi=\nabla_x\log p_t(x)\text{.}
 ```
 
 Integration by parts (exact score, vanishing boundary terms) gives $`S=\mathrm{E}|\nabla R-\nabla h|^2-\mathrm{E}|\nabla h|^2`$
-with $`h=\mathrm{E}[Y-g\mid t,x]\text{:}`$ over an unrestricted function class the minimizer is the same as for the MSE, and the
-term adds gradient information.
+with $`h=\mathrm{E}[\tilde Y\mid t,x]\text{:}`$ over an unrestricted function class the minimizer is the same as for the MSE, and
+the term adds gradient information.
 
-The score is learned per player by implicit score matching, refitted at the start of each search on 8,192 games,
-validated on 2,048 independent games (best network kept) and frozen during the search.
+The score $`\psi`$ is learned per player by implicit score matching, refitted at the start of each search on 8,192
+games, validated on 2,048 independent games (best network kept) and frozen during the search.
 
-### 1.5 Outer iteration
+### 1.5 Wealth inputs
+
+Every network (actors, critics, scores) reads each wealth standardized,
+
+```math
+z=\frac{x-\bar x}{s},\qquad \bar x=90,\qquad s=40,
+```
+
+and under CRRA also $`(\log x-\log\bar x)\,\bar x/s\text{.}`$ The first layer is affine, so $`s`$ only sets the units of
+the inputs: the networks can represent the same functions, and derivatives, block jumps and scores are taken in
+physical wealth. What $`s`$ changes is training. The initialization and the Adam steps are the same in every unit, so
+with a small $`s`$ the networks start out steep in wealth and fit the randomness of block arrivals as wiggles in wealth.
+
+$`s`$ should match the range that wealth covers in the game, not its initial spread. With $`D`$ the largest distance from
+$`\bar x`$ of the 5–95% band of any miner's wealth over the game, take $`s\approx D/1.5,`$ so that the inputs stay within
+about $`\pm1.5\text{.}`$ In game B under CRRA, $`D=61`$ (miner 1 ends with a 95% quantile of 151), so $`s\approx41;`$ with
+$`s=5`$ the inputs reach 12. In the other games of §0 wealth barely moves ($`D\approx9`$), so $`s\approx6,`$ and they use
+$`s=5\text{.}`$ One scale serves all networks and all miners.
+
+With $`s=5`$ in the paper's setting the critic is off where the best response reads it. Fitted alone, with every player
+at the CARA Nash profile of game B, its best-response targets in the first 9 days are off by 3.8% and its slope in own
+wealth by 3.9%; with $`s=40`$ by 0.56% and 0.41%.
+
+### 1.6 Outer iteration
 
 In round $`k+1`$ every player computes a best response to the same frozen profile $`\pi^k,`$ in parallel, and then
 
@@ -204,32 +243,34 @@ The mixture is stored exactly as an ensemble of past best responses (members bel
 
 Linearization at the Nash point (fixed active set):
 - The best-response Jacobian has $`J_{ij}=d_i`$ for $`j\ne i`$ and $`J_{ii}=0,`$ with $`d_i=\frac{2\phi_i-1}{2(1-\phi_i)}`$ and $`\phi_i`$
-  the equilibrium share. With ten players its spectral radius is 1.96 (CARA) and 2.46 (linear), with a negative leading
-  eigenvalue, so the undamped iteration oscillates.
+  the equilibrium share. For the ten-player games of §0 its spectral radius is 1.96 (CARA) and 2.46 (linear), with a
+  negative leading eigenvalue, so the undamped iteration oscillates.
 - The damped eigenvalues are $`1-\eta+\eta\mu\text{:}`$ locally stable iff $`\eta<2/(1-\mu_{\min})`$ (CARA 0.676, linear
   0.578), fastest at $`\eta^{\ast}=0.574`$ (CARA) and 0.503 (linear). At $`\eta=0.5`$ the local rate is 0.735 and 0.741.
 - Near the Nash point, best-response errors are amplified by $`\eta/(1-\rho_\eta)=1/(1-\mu_{\max})\approx1.9`$ for
   $`\eta\le\eta^{\ast}\text{.}`$
 
-### 1.6 Evaluation
+### 1.7 Evaluation
 
 RMS is the root mean square over a set of states (and players, where pooled):
 $`\mathrm{RMS}(v)=\sqrt{\tfrac{1}{n}\sum_{j=1}^{n}v_j^2}\text{.}`$ The relative RMSE of efforts $`a`$ against a
 reference $`a^{\mathrm{ref}}`$ is $`\mathrm{RMS}(a-a^{\mathrm{ref}})/\mathrm{RMS}(a^{\mathrm{ref}})\text{.}`$
 
-- **Monitor states** (stopping rule and per-round summaries): 512 games under a fixed constant profile (effort 0.32
-  per player with ten players, 0.8 with four; under CRRA the constant spending rate with that effort at the median
+- **Monitor states** (stopping rule and per-round summaries): 512 games under a fixed constant profile (effort 0.8
+  per player with four players, 0.32 with ten; under CRRA the constant spending rate with that effort at the median
   initial wealth), 32 times each.
-- **Held-out error**: relative RMSE of the efforts against the analytic Nash, pooled over players, on 24,000 games
-  simulated under the Nash profile with 128 time steps. **Active set**: share of these states where exactly the Nash
-  miners have effort above $`10^{-3}\text{.}`$
-- **FD reference** (four-player CRRA): the HJB system solved by finite differences in log wealth, 61 points per miner
-  and 128 time steps; its own error is extrapolated from the 31- and 41-point solutions. The error is the relative RMSE
-  of the efforts on 64,000 query states (4,000 games under the FD equilibrium, at 16 times), pooled over the miners
-  whose FD effort RMS is above 0.01.
-- **Gain** (each round): $`J_i(\pi^k)-J_i(\mathrm{BR}_i^{k+1},\pi_{-i}^k)`$ on 4,096 paired games, what player $`i`$
-  saves by switching to its new best response, the rivals fixed. It is significant if the search was accepted and the
-  gain exceeds $`\max(3\,\mathrm{SE},\,0.1\%\,|J_i|)\text{.}`$
+- **Error against the analytic Nash** (CARA, linear): relative RMSE of the efforts, pooled over players, on 24,000
+  games simulated under the Nash profile with 64 time steps (with 128 steps the errors change by at most 0.03
+  percentage points). **Active set**: share of these states where exactly the Nash miners have effort above
+  $`10^{-3}\text{.}`$
+- **Error against FD** (four-player CRRA): the HJB system solved by finite differences in log wealth on $`[50,230]`$
+  (§2.3: its own grid), 61 points per miner and 128 time steps. Its own error: the difference between the 41- and
+  61-point solutions, and an extrapolation from the 31-, 41- and 61-point solutions. The error is the relative RMSE of
+  the efforts on 64,000 query states (4,000 games under the FD equilibrium, at 16 times), pooled over the miners whose FD
+  effort RMS is above 0.01.
+- **Spread across games**: at each time, the 5–95% range of a miner's effort over 2,000 games simulated under the
+  learned profile, as a share of its Nash effort. The Nash effort under CARA does not depend on wealth, so at the Nash
+  point the spread is zero.
 - **Final probes**: a fresh best-response search $`\pi_i'`$ against the final profile $`\pi;`$ its gain
   $`\Delta_i=J_i(\pi)-J_i(\pi_i',\pi_{-i})`$ on 24,000 paired games, with a 95% interval. At a Nash equilibrium
   $`\Delta_i\le0;`$ a significant $`\Delta_i>0`$ shows that the profile is exploitable.
@@ -241,158 +282,97 @@ strategy, as efforts on the monitor states:
 \varepsilon_i^{k+1}=\frac{\mathrm{RMS}\big(\mathrm{BR}_i^{k+1}-\pi_i^k\big)}{\max\big(\mathrm{RMS}(\mathrm{BR}_i^{k+1}),\,0.05\big)}\text{.}
 ```
 
-It is zero at a Nash equilibrium, where every strategy is a best response to the others. The same ratio for the
-strategy itself, with $`\pi_i^{k+1}`$ in place of $`\mathrm{BR}_i^{k+1},`$ is about $`\eta`$ times as large, since
-$`\pi_i^{k+1}-\pi_i^k=\eta\,(\mathrm{BR}_i^{k+1}-\pi_i^k)`$ (§1.5).
+It is zero at a Nash equilibrium, where every strategy is a best response to the others.
 
 ## 2. Results
 
-Seed 0 (unless marked) and the settings of §1, 60 rounds.
+Seed 0 and the settings of §1, 60 rounds.
 
-### 2.1 Ten players, CARA and linear
+### 2.1 Four players, the paper's setting
 
-| | CARA | linear |
-|---|---|---|
-| held-out error | **0.341%** | **0.423%** |
-| monitor states: round 1 / first round below 5% / below 1% / rounds 51–60 mean (range) | 139% / 10 / 14 / 0.34% (0.24–0.45%) | 132% / 27 / 33 / 0.38% (0.31–0.46%) |
-| active set | 99.995% | 99.983% |
-| final probes, active miners: largest gain (none significant) | $`6.7\times10^{-5}`$ | $`2.5\times10^{-4}`$ |
-| acceptance-test rejections | 0 | 0 |
-| training / final evaluation | 8.7 h / 0.5 h | 11.3 h / 0.5 h |
+| | CARA, game A | CARA, game B | CRRA, game A | CRRA, game B |
+|---|---|---|---|---|
+| reference | analytic Nash | analytic Nash | FD | FD |
+| error | **0.26%** | **0.35%** | **0.37%** | **0.32%** |
+| FD: 41 against 61 points | – | – | 0.11% | 0.38% |
+| rounds 41–60 mean | 0.24% | 0.38% | 0.42% | 0.46% |
+| first round below 1% | 7 | 8 | 4 | 11 |
+| by miner | 0.30, 0.26, 0.29, 0.18% | 0.36, 0.42, 0.30% | 0.28, 0.56, 0.33, 0.25% | 0.37, 0.37, 0.19% |
+| active set right | 100% | 100% | – | – |
+| largest best-response change, round 60 | 0.28% | 0.46% | 0.60% | 0.15% |
+| training | 7.3 h | 7.5 h | 8.1 h | 7.9 h |
 
-![Error per round](figures/fig2_error_per_round.png)
+Per round: CARA on the monitor states, CRRA on the FD query states. In game B miner 4 does not mine: under CARA its
+effort is at most $`10^{-3}`$ in every evaluation state, under CRRA its effort RMS is below $`10^{-4}\text{.}`$ Extrapolated
+from the 31-, 41- and 61-point solutions, the 61-point solution of game B is itself about 0.5% off, more than the
+measured error.
 
-- Error: relative RMSE of the efforts, pooled over players (§1.6). By player: CARA P1–P6 0.13, 0.17, 0.18, 0.26,
-  1.46, 1.28%; linear P1–P7 0.45, 0.17, 0.34, 0.48, 0.54, 1.19, 1.75%.
-- The inactive miners (CARA P7–P10, linear P8–P10) have mean effort below $`2\times10^{-6};`$ their probe gains,
-  significant for some, are below $`10^{-6}\text{.}`$ Costs are of order 1.
-- Both runs follow the exact iteration down to about 1% (rounds 14 and 33) and then level off (rounds 51–60: 0.34%
-  and 0.38% on average), while the exact iteration keeps falling (below 0.1% by rounds 19 and 41): the remaining error
-  is learning error of the best responses.
+![Error per round](figures/fig2_sircar_error_per_round.png)
 
-### 2.2 Four players, CRRA
+- Under CARA the runs follow fictitious play with exact best responses (dotted) and level off at about 0.3%; the
+  remaining error is learning error of the best responses.
+- Under CRRA the error is largest at low wealth but below 0.5% in every own-wealth quartile: from low to high wealth
+  0.48, 0.43, 0.38, 0.30% (game A) and 0.43, 0.38, 0.34, 0.27% (game B).
+- Final probes (§1.7) find no significant gain for any miner in either CARA game.
 
-Game C, miners 1–3 pooled (§1.6), each run against the FD equilibrium of its own game.
+![Effort along simulated games, game B](figures/fig3_sircar_trajectories_gameB.png)
 
-#### Without the penalty
+Each miner's effort along 2,000 simulated games of game B: median and 5–95% band at each time; grey: input scale 5,
+blue: 40. Top: CARA, as deviation from the Nash effort, which is the same in every game. Bottom: CRRA, as deviation from the FD equilibrium's median at
+that time; dotted, the FD equilibrium's own band.
 
-| | final error vs FD | rounds 51–60 mean (range) |
-|---|---|---|
-| Sobolev critic, seed 0 / seed 1 | 6.22% / 5.84% | 5.53% (4.84–6.22%) / 6.19% (5.77–6.78%) |
-| value only | 1.75% | 2.21% (1.75–2.71%) |
+### 2.2 The wealth input scale
 
-The FD's own error is about 1.3%. The Sobolev critic fails because of low wealth:
+Error with the inputs standardized by 5 (the initial spread), and by 25 or 40 for the critics only or for every
+network: final, and in brackets the mean over rounds 41–60.
 
-- With $`\gamma_i<1`$ the utility of zero wealth is finite, $`U_i(0)=-1/(1-\gamma_i),`$ so low wealth is reached in
-  equilibrium: in 3.58% of the FD equilibrium's games some miner ends below 0.2, and miner 1 still mines at wealth
-  0.05 (effort 0.36).
-- Near zero the marginal utility $`U_i'(x)=x^{-\gamma_i}`$ blows up and the score of the wealth distribution behaves
-  like $`1/x,`$ so the low-wealth samples dominate the noise of the Sobolev term: at a coarse FD equilibrium the largest
-  1% of the samples carry 82–91% of its second moment.
+| Input scale | CARA, game A | CARA, game B | CRRA, game A | CRRA, game B |
+|---|---|---|---|---|
+| 5 | 1.13% (1.34%) | 2.39% (3.36%) | 0.56% (0.63%) | 0.64% (0.86%) |
+| 25, critics only | 0.79% (0.96%) | 0.42% (0.72%) | 0.60% (0.62%) | 0.57% (0.75%) |
+| 40, critics only | 0.33% (0.52%) | 0.66% (0.61%) | 0.39% (0.53%) | 0.62% (0.87%) |
+| 25, every network | 0.30% (0.34%) | 0.51% (0.57%) | 0.41% (0.46%) | 0.40% (0.67%) |
+| 40, every network | **0.26% (0.24%)** | **0.35% (0.38%)** | **0.37% (0.42%)** | **0.32% (0.46%)** |
 
-#### The penalty
+- Widening the scale for every network is best in all four games. Widening it for the critics alone gets most of the
+  way under CARA, where the critic was the main source of error, and little under CRRA.
+- First round below 1%: CARA 57 and never (scale 5) against 7 and 8 (scale 40, every network); CRRA 29 and 42 against
+  4 and 11. With scale 5 both CARA runs lag far behind fictitious play with exact best responses (round 12: 4.1% against
+  0.45% in game A, 16.1% against 0.16% in game B). Part of the faster start comes from the random initial actor, which
+  with scale 40 starts closer to the equilibrium: with exact best responses, 1% is reached at round 6 instead of 11 in
+  game A, and at round 8 instead of 9 in game B. Under CRRA the first-round errors are similar for all scales (62–75%).
+- Spread across games (§1.7), CARA, game B, first 9 days, mean of miners 1–3: 14.3% with scale 5 (miner 3: 21.0%),
+  1.3% (40) and 1.5% (25) for the critics only, 0.67% (40) and 1.3% (25) for every network.
+- The CRRA equilibrium depends on wealth, and the wide scale does not wash it out: in game B the error falls in every
+  own-wealth quartile, most at low wealth (from 1.21, 1.01, 0.87, 0.70% to 0.43, 0.38, 0.34, 0.27%).
+- Without the Sobolev term ($`\beta=0,`$ CRRA game B, scale for the critics only): 0.68% (40) and 0.50% (25).
 
-The penalized utility of §0,
+### 2.3 Other games with initial wealth $`N(90,5^2)`$
 
-```math
-\tilde U_i(x)=U_i(x)-M\Big(\frac{(L-x)_+}{L}\Big)^4,\qquad U_i(x)=\frac{x^{1-\gamma_i}-1}{1-\gamma_i},\qquad M=10,\quad L=0.2,
-```
+Block rate 2 and reward 0.5 (§0), input scale 5.
 
-changes only the terminal condition $`g_i=-\tilde U_i\text{:}`$ the dynamics, the Hamiltonian and the targets of §1.2 are
-unchanged. Its properties:
+| Game | Players | Error | Reference | With the critic unscaled ($`w_i=1`$) |
+|---|---|---:|---|---:|
+| CARA | 10 | 0.30% | analytic Nash | 22.2% |
+| linear | 10 | 0.33% | analytic Nash | same ($`w_i=1`$) |
+| CRRA, game C | 4 | 0.40% | FD (41 against 61 points: 0.21%) | 0.38% |
 
-```math
-\tilde U_i(x)=U_i(x)\ \text{ for } x\ge L,\qquad \tilde U_i(0)=-\frac{1}{1-\gamma_i}-M\in[-15,-11.25],
-```
+With risk aversions 0.25 to 0.75 at wealth 90, the CARA terminal cost and its slope change by orders of magnitude across
+the states. Unscaled, the regression fits only the low-wealth states, and the ten-player run does not converge (18.9–25.9%
+over rounds 41–60).
 
-```math
-\tilde U_i'(x)=x^{-\gamma_i}+\frac{4M}{L^4}\,(L-x)_+^3>0,\qquad \tilde U_i''(x)=-\gamma_i\,x^{-\gamma_i-1}-\frac{12M}{L^4}\,(L-x)_+^2<0\text{.}
-```
+### 2.4 Earlier version: initial wealth $`N(1,0.5^2)`$
 
-So $`\tilde U_i`$ stays increasing and concave, and its slope at zero gains $`4M/L=200\text{.}`$ Since $`(L-x)^4`$ has a zero of
-order four at $`L,`$ $`\tilde U_i`$ has three continuous derivatives there: the value stays smooth and the gradient that the
-critic learns has no jump. $`L=0.2`$ is close to the 0.1% quantile of initial wealth (0.208). $`M`$ and $`L`$ were fixed
-before any run, and the FD reference solves the same penalized game.
+The previous version of this repository used initial wealth $`N(1,0.5^2)`$ (lognormal under CRRA), block rate 2,
+reward 0.5, an unscaled critic and, under CRRA, a low-wealth penalty $`-M((L-x)_+/L)^4`$ added to the utility, with
+$`M=10`$ and $`L=0.2,`$ because the unscaled Sobolev critic failed at low wealth. Its runs are listed in the
+[results index](results/README.md).
 
-#### How much the penalty changes the game
+| Game | Unscaled critic | Scaled critic | FD's own error (extrapolated) |
+|---|---:|---:|---:|
+| CARA, 10 players | 0.341% | 0.30% | – |
+| linear, 10 players | 0.423% | same | – |
+| CRRA, game C, no penalty | 6.22% (value only: 1.75%) | 1.61% | about 1.3% |
+| CRRA, game C, penalty | 2.39% (value only: 4.70%) | – | about 1.9% |
 
-FD equilibrium with the penalty against FD equilibrium without it, on the same 64,000 query states:
-
-- The efforts of miners 1–3 differ by 4.87%. 84% of the squared difference comes from miner 1 at wealth below 0.5
-  (54% from $`[0.2,0.5),`$ 30% from $`[0.05,0.2)`$). At wealth 0.5 and above, 87% of the states, the efforts differ by
-  0.76%, 3.82% and 1.78% for miners 1–3.
-- With the penalty the equilibrium stops mining below wealth about 0.18.
-- Some miner ends below $`L`$ in 2.25% of the games (3.58% without the penalty); miner 1 ends below 0.1 in none (0.5%
-  without).
-- Each miner's own wealth is in the penalty zone $`[0.05,0.2)`$ in at most 0.4% of the evaluation states.
-
-#### With the penalty
-
-The FD's own error is about 1.9%.
-
-| | Sobolev critic | value only ($`\beta=0`$) |
-|---|---|---|
-| error vs FD | **2.39%** | 4.70% |
-| per round: first round below 5% / below 3% / rounds 51–60 mean (range) | 10 / 20 / 2.53% (2.29–2.92%) | 10 / – / 4.32% (4.14–4.70%) |
-| final probes, miners 1–3 | none significant | none significant |
-| acceptance-test rejections | 2 of 240 | 2 of 240 |
-| training | 3.6 h | 2.2 h |
-
-![CRRA error per round](figures/fig3_crra_error_per_round.png)
-
-- The ranking is reversed: without the penalty value only is better; with it the Sobolev critic is about twice as
-  accurate.
-- The Sobolev critic gains at wealth 0.5 and above, where the two games are close: miner 2 from 7.20% to 2.82%, miner
-  3 from 10.54% to 1.85%. The penalty does not just remove hard states.
-- Value only is off mostly for miner 1 at wealth 0.2–0.5, just above $`L\text{:}`$ 13.5% there, against 4.0% for the Sobolev
-  critic.
-- By player (Sobolev critic): P1–P3 2.32, 3.11, 2.17%. Miner 4 barely mines in both the profile and the FD
-  equilibrium (absolute error RMS 0.0001).
-- Some miner ends below $`L`$ in 2.35% of 4,000 games under the Sobolev profile and 3.20% under value only.
-
-![Effort against own wealth](figures/fig4_crra_effort_slices.png)
-
-Effort of miners 1–3 against their own wealth, the other miners at the median initial wealth, at $`t=0`$ (top) and
-$`t=0.875`$ (bottom). With the penalty the FD equilibrium stops mining below wealth about 0.18; without it, miner 1
-still mines at wealth 0.05. The Sobolev profile follows the FD equilibrium above $`L;`$ value only mines too much for
-miner 1 at $`t=0`$ near wealth 0.25.
-
-### 2.3 Six equilibrium structures
-
-Four-player CRRA with the penalty, Sobolev critic. Error of the final profile against each game's FD equilibrium,
-pooled over the FD-active miners (FD effort RMS above 0.01).
-
-| Game | Risk aversions | Costs | FD-active miners | Error vs FD | FD's own error | Rounds 51–60 mean (range) |
-|---|---|---|---|---:|---:|---|
-| A | 0.5 each | 0.25 each | 1–4 | 1.97% | 0.6% | 1.92% (1.77–2.11%) |
-| B | 0.2, 0.4, 0.6, 0.8 | 0.2 each | 1–4 | 3.04% | 1.3% | 3.02% (2.74–3.37%) |
-| C | 0.2, 0.4, 0.6, 0.8 | 0.2, 0.3, 0.25, 0.65 | 1–3 | 2.39% | 1.9% | 2.53% (2.29–2.92%) |
-| D | 0.2, 0.4, 0.6, 0.8 | 0.2, 0.25, 1.2, 1.2 | 1–2 | 3.52% | 2.0% | 3.24% (2.94–3.52%) |
-| E | 0.2, 0.4, 0.6, 0.8 | 0.2, 0.3, 0.25, 0.35 | 1–4 (4 marginal) | 2.60% | 1.9% | 2.56% (2.29–2.92%) |
-| F | 0.5 each | 0.2, 0.24, 0.28, 0.32 | 1–4 | 2.38% | 0.9% | 2.35% (2.18–2.74%) |
-
-- D: miners 3 and 4 barely mine in both the profile and the FD equilibrium (absolute error RMS 0.0003).
-- E: miner 4 alone is at 17.9%; for this miner the 41- and 61-point FD solutions themselves differ by 12%.
-- Final probes: the only significant gain for a miner that mines is miner 2 in A, $`5\times10^{-4}\text{.}`$
-
-### 2.4 Ten players, CRRA
-
-No FD reference: the checks are the gains and best-response changes per round, the acceptance tests (§1.2)
-and the final probes (§1.6).
-
-| | with the penalty | without the penalty |
-|---|---|---|
-| significant gains, rounds 51–60 | none | none |
-| largest best-response change $`\max_i\varepsilon_i,`$ rounds 51–60 | 27% | 107% |
-| largest change of the strategy itself (§1.6), rounds 51–60 | 13.5% | 43% |
-| rejected searches (fresh critics) | 9 of 600 (0) | 10 of 600 (4) |
-| final probes: significant gains ($`10^{-3},`$ 64 / 128 steps) | P2 2.4 / 2.6, P6 1.9 / 2.1 | P5 2.9 / 2.9, P8 2.5 / 2.2 |
-| training | 14.3 h | 14.0 h |
-
-With the penalty the other eight miners' probe intervals (95%) contain zero.
-
-![Ten-player CRRA: change per round and final probes](figures/fig5_crra10_rounds_probes.png)
-
-Left: the largest best-response change $`\max_i\varepsilon_i^k`$ in each round (§1.6). Right: each miner's final probe,
-the gain $`\Delta_i`$ of a fresh best-response search against the final profile (§1.6), with its 95% confidence
-interval (filled where the interval excludes zero).
+With the scaled critic the penalty is not needed: on the unpenalized game C the error falls from 6.22% to 1.61%.

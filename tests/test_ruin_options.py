@@ -94,7 +94,8 @@ class ConfigTests(unittest.TestCase):
         old = {k: v for k, v in fp._plain(asdict(fp.FPConfig(model='crra'))).items()
                if k not in ('ruin_penalty', 'ruin_threshold')}         # a config of packages 20261202b-20261204a
         self.assertEqual(fp.config_from_checkpoint(old).ruin_penalty, None)
-        self.assertEqual(fp.CHECKPOINT_VERSION, 14)               # package 20261204c (13 in 20261204b)
+        self.assertEqual(fp.CHECKPOINT_VERSION, 17)     # package 20261211a (13 in 20261204b, 14 in 04c, 15 in 08a, 16 in 10a)
+        self.assertIn(15, fp.READABLE_CHECKPOINTS)
         self.assertIn(13, fp.READABLE_CHECKPOINTS)
         self.assertIn(12, fp.READABLE_CHECKPOINTS)
 

@@ -10,7 +10,10 @@ used as they are), the query states do, and query states of another initial law 
 20261204a: the terminal utility has the low-wealth penalty M ((L - x)_+ / L)^4 (M = 10, L = 0.2); FD runs, query
 states and fictitious-play runs without it (or with another M, L) are refused, as another game. Package
 20261204b: --ruin-penalty M --ruin-threshold L name the penalty of the game compared (default the preset, M = 10,
-L = 0.2); the FD runs, the query states and every run must have it.
+L = 0.2); the FD runs, the query states and every run must have it. Package 20261209b: query states of packages
+20261203b-20261204a, whose game record predates the penalty fields, are read as states of the game without the
+penalty (their games had none), so the wealth-one game without the penalty (--ruin-penalty 0 --ruin-threshold 0)
+is compared on exactly the states of package 20261203b (fd_query_states_g0208_m1s05_p61.pt).
 
 For each run (this package, or a damped run of package 20261125a) these policies are evaluated:
   simultaneous_final               the damped mixture profile after the last round (the output)
@@ -40,7 +43,7 @@ import torch
 
 from finite_player_mining.fictitious_play import coordinates_label, load_run_profiles
 from scripts.fd_reference import (DT, QUERY, add_game_arguments, describe, errors, fd_actions, forget, general_game,
-                                  load_fd, same_game)
+                                  initial_law_record, load_fd, same_game, same_initial_law)
 from scripts.make_query_states import game_record
 
 EVERY_ROUND = re.compile(r'simultaneous_round_\d+')
@@ -55,11 +58,20 @@ WEALTH_BINS = ((0., .05), (.05, .2), (.2, .5), (.5, float('inf')))
 FD_ACTIVE = 1e-3
 
 
-def breakdown(a, a_ref, x):
+def wealth_bins(config):
+    """Own-wealth bins of the breakdown: WEALTH_BINS (lognormal law), or below mean - sd, mean - sd to mean, mean to
+    mean + sd and above (Gaussian law, package 20261208a)."""
+    if config.initial_law != 'gaussian':
+        return WEALTH_BINS
+    m, s = float(config.initial_mean), float(config.initial_std)
+    return ((0., m - s), (m - s, m), (m, m + s), (m + s, float('inf')))
+
+
+def breakdown(a, a_ref, x, bins=WEALTH_BINS):
     """Errors of every player by own-wealth bin and FD participation (a_FD > FD_ACTIVE)."""
     rows = []
     for i in range(a.shape[1]):
-        for lo, hi in WEALTH_BINS:
+        for lo, hi in bins:
             in_bin = (x[:, i] >= lo) & (x[:, i] < hi)
             for label, mask in (('FD active', in_bin & (a_ref[:, i] > FD_ACTIVE)),
                                 ('FD inactive', in_bin & (a_ref[:, i] <= FD_ACTIVE))):
@@ -90,6 +102,18 @@ def _with_pooled(row):
     return row
 
 
+PENALTY_FIELDS = ('ruin_penalty', 'ruin_threshold')
+
+
+def recorded_game(saved):
+    """The game record of a query-state file, with the penalty fields of package 20261204b added as 0 when the
+    record has none of them (query states of packages 20261203b-20261204a, made before the penalty existed)."""
+    record = saved.get('game')
+    if isinstance(record, dict) and not any(f in record for f in PENALTY_FIELDS):
+        return dict(record, **{f: 0. for f in PENALTY_FIELDS})
+    return record
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--output', required=True, type=Path)
@@ -112,15 +136,15 @@ def main(argv=None):
         raise ValueError(f'The finest FD run is not the four-player general CRRA game expected ({describe(general)}); '
                          f'the FD run has {describe(finest.game)}')
     saved = torch.load(args.query_states, weights_only=True)
-    if saved.get('game') != game_record(finest.game):
+    if recorded_game(saved) != game_record(finest.game):
         raise ValueError(f'{args.query_states}: query states of another game (or made before package 20261203a, '
                          'which recorded no game); make them from this FD reference with scripts.make_query_states')
     law = saved.get('initial') or {}
-    if not (math.isclose(law.get('median', -1.), math.exp(general.initial_mean), rel_tol=1e-12)
-            and math.isclose(law.get('log_std', -1.), general.initial_std, rel_tol=1e-12)):
-        raise ValueError(f'{args.query_states}: query states of another initial law ({law}); this package simulates '
-                         f'median {math.exp(general.initial_mean):.6g}, log-sd {general.initial_std:.6g} '
-                         '(package 20261203b: mean 1, sd 0.5); make them with scripts.make_query_states of this package')
+    if not same_initial_law(law, general):
+        raise ValueError(f'{args.query_states}: query states of another initial law ({law}); this comparison expects '
+                         f'{initial_law_record(general)} (package 20261203b: lognormal with mean 1, sd 0.5; package '
+                         '20261208a: --initial-wealth-mean, --initial-wealth-std); make them with '
+                         'scripts.make_query_states of this package')
     states = {k: saved['states'][k] for k in range(QUERY)}
     paths = int(states[0].shape[0])
     x_all = torch.cat([states[k] for k in range(QUERY)])
@@ -140,8 +164,10 @@ def main(argv=None):
     ACTIVE[:] = [i for i, v in enumerate(a_ref.square().mean(0).sqrt().tolist()) if v > ACTIVE_RMS]
     report = dict(fd_runs=[str(p) for p in args.fd], finest=str(args.fd[-1]),
                   query_states=str(args.query_states), states=int(x_all.shape[0]), low_states=int(low.sum()),
+                  query_blocks=saved.get('blocks', 'bernoulli'),
                   game=dict(ruin_penalty=finest.game.ruin_penalty, ruin_threshold=finest.game.ruin_threshold,
-                            costs=list(finest.game.costs), risk_aversions=list(finest.game.risk_aversions)),
+                            costs=list(finest.game.costs), risk_aversions=list(finest.game.risk_aversions),
+                            reward=float(finest.game.reward), block_rate=float(finest.game.block_rate)),
                   active_players=[i + 1 for i in ACTIVE], active_rms_threshold=ACTIVE_RMS,
                   fd_convergence={}, runs={})
     for path in args.fd[:-1]:
@@ -160,6 +186,9 @@ def main(argv=None):
         if not same_game(finest.game, game.config):
             raise ValueError(f'{run}: a run of another game ({describe(game.config)}); the FD reference has '
                              f'{describe(finest.game)}')
+        if not same_initial_law(law, game.config):
+            raise ValueError(f'{run}: a run of another initial law ({initial_law_record(game.config)}); the query '
+                             f'states have {law}')
         status = json.loads((Path(run) / 'report.json').read_text()).get('status')
         if status != 'complete' and not args.allow_incomplete:
             raise ValueError(f'{run}: not complete (status {status!r}); compare it once it is complete, or pass '
@@ -185,7 +214,7 @@ def main(argv=None):
                               actions_low=_with_pooled(errors(a[low], a_ref[low])) if low.any() else None,
                               actions_t0=_with_pooled(errors(a[:paths], a_ref[:paths])))
             if name == 'simultaneous_final':
-                rows['breakdown_final'] = breakdown(a, a_ref, x_all)
+                rows['breakdown_final'] = breakdown(a, a_ref, x_all, wealth_bins(general))
             rows['policies'].append(name)
             print(f'  {Path(run).name} {name}: relative RMS {rows[name]["actions"]["relative"]}, '
                   f'pooled {rows[name]["actions"]["pooled_relative"]:.4f}, players 1-3 '
@@ -209,12 +238,17 @@ def write_report(report, output):
              + (f" Costs {'/'.join(format(v, 'g') for v in report['game']['costs'])}, risk aversions "
                 f"{'/'.join(format(v, 'g') for v in report['game']['risk_aversions'])}."
                 if (report.get('game') or {}).get('costs') else '')
+             + (f" Reward {report['game']['reward']:g}, block rate {report['game']['block_rate']:g}."
+                if (report.get('game') or {}).get('reward') not in (None, .5)
+                or (report.get('game') or {}).get('block_rate') not in (None, 2.) else '')
              + (f" FD-active players (FD action RMS above {report['active_rms_threshold']:g}): "
                 f"{', '.join(f'P{i}' for i in report['active_players'])}; \"active\" pools them."
                 if report.get('active_players') is not None else ''), '',
              f"Finest FD run: `{report['finest']}`. Query states: `{report['query_states']}` "
-             f"({report['states']} states, {report['low_states']} with some wealth below 0.05), the same states "
-             'for every comparison with this FD reference.', '',
+             f"({report['states']} states, {report['low_states']} with some wealth below 0.05"
+             + (f"; blocks sampled {report['query_blocks']}" if report.get('query_blocks', 'bernoulli') != 'bernoulli'
+                else '')
+             + '), the same states for every comparison with this FD reference.', '',
              'Relative error = RMS(a - a_FD) / RMS(a_FD) per player; "all" pools the four players, "1-3" players '
              '1-3. For a player that barely mines in the FD equilibrium (see the FD action RMS line below), read '
              'its absolute RMS.', '',

@@ -65,9 +65,10 @@ class ConfigTests(unittest.TestCase):
                     dict(crra_risk_aversions=(.2, .4, .6, True))):
             with self.assertRaises(ValueError, msg=str(bad)):
                 fp.FPConfig(model='crra', players=4, **bad)
-        for model in ('cara', 'linear'):
-            with self.assertRaises(ValueError):
-                fp.FPConfig(model=model, players=10, crra_costs=[.25] * 10)
+        with self.assertRaises(ValueError):
+            fp.FPConfig(model='linear', players=10, crra_costs=[.25] * 10)
+        # package 20261210b: the CARA game takes them too (tests/test_sircar_options.py)
+        self.assertEqual(fp.FPConfig(model='cara', players=10, crra_costs=[.25] * 10).crra_costs, (.25,) * 10)
 
     def test_with_crra_parameters(self):
         config = GameConfig.four_player_crra_general()
@@ -85,7 +86,9 @@ class ConfigTests(unittest.TestCase):
         old = {k: v for k, v in fp._plain(asdict(fp.FPConfig(model='crra'))).items()
                if k not in ('crra_costs', 'crra_risk_aversions')}        # a config of package 20261204b
         self.assertEqual(fp.config_from_checkpoint(old).crra_costs, None)
-        self.assertEqual(fp.CHECKPOINT_VERSION, 14)
+        self.assertEqual(fp.CHECKPOINT_VERSION, 17)                 # package 20261211a
+        self.assertIn(15, fp.READABLE_CHECKPOINTS)
+        self.assertIn(14, fp.READABLE_CHECKPOINTS)
         self.assertIn(13, fp.READABLE_CHECKPOINTS)
         seen = []
         argv = ['--model', 'crra', '--output', '/tmp/unused', '--mode', 'smoke']

@@ -31,8 +31,10 @@ def summarize(folder):
                                if game.get('ruin_penalty') else '') + (
         f" (costs {'/'.join(format(v, 'g') for v in game['costs'])}, risk aversions "
         f"{'/'.join(format(v, 'g') for v in game['risk_aversions'])})"
-        if report['model'] == 'crra' and game.get('costs') and game.get('risk_aversions')
-        and (config.get('crra_costs') or config.get('crra_risk_aversions')) else '')   # only a run that sets them
+        if report['model'] in ('crra', 'cara') and game.get('costs') and game.get('risk_aversions')
+        and (config.get('crra_costs') or config.get('crra_risk_aversions')) else '') + (   # only a run that sets them
+        f" (initial wealth N({config['initial_wealth_mean']:g}, {config['initial_wealth_std']:g}^2))"
+        if config.get('initial_wealth_mean') is not None else '')                         # package 20261208a
     row = dict(run=Path(folder).name, model=model, players=report['players'],
                eta=config['outer_damping'],
                actor=config.get('actor_form', 'latent') + ''.join(v for v in (

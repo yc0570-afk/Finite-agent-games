@@ -11,6 +11,8 @@ from torch import nn
 
 from network import l2reluw_t, l2tanh_t
 
+from .model import initial_median, network_wealth
+
 
 def time_column(t, x):
     """Broadcast time to x's leading dimensions, never flatten player coordinates."""
@@ -20,13 +22,32 @@ def time_column(t, x):
     return torch.broadcast_to(t, x.shape[:-1] + (1,))
 
 
-def wealth_features(x, log_features):
-    """Physical wealth, optionally followed by log wealth (requires x > 0)."""
+def wealth_features(x, log_features, wealth=None):
+    """Physical wealth, optionally followed by log wealth (requires x > 0). wealth = (xbar, s) (package 20261208a,
+    model.network_wealth): standardized inputs (x - xbar) / s and (log x - log xbar) xbar / s instead; None: raw."""
+    if wealth is None:
+        if not log_features:
+            return x
+        if (x <= 0).any():
+            raise ValueError('log wealth features require strictly positive wealth')
+        return torch.cat((x, x.log()), dim=-1)
+    center, spread = wealth
+    physical = (x - center) / spread
     if not log_features:
-        return x
+        return physical
     if (x <= 0).any():
         raise ValueError('log wealth features require strictly positive wealth')
-    return torch.cat((x, x.log()), dim=-1)
+    return torch.cat((physical, (x.log() - math.log(center)) * (center / spread)), dim=-1)
+
+
+def _wealth(wealth):
+    """None, or (xbar, s) as two floats with xbar, s > 0."""
+    if wealth is None:
+        return None
+    center, spread = (float(v) for v in wealth)
+    if not (math.isfinite(center) and math.isfinite(spread) and center > 0 and spread > 0):
+        raise ValueError('wealth standardization needs a finite positive reference wealth and spread')
+    return center, spread
 
 
 def network_config(n, width):
@@ -103,6 +124,8 @@ class ValueCritic(nn.Module):
         # With log_features the correction network sees (t, x, log x); spatial
         # derivatives are still taken with respect to physical wealth x.
         self.log_features = bool(log_features)
+        # Standardized inputs for a game with a reference wealth (package 20261208a); None: raw inputs.
+        self.wealth = network_wealth(game.config)
         inputs = 2 * game.n if self.log_features else game.n
         self.correction = l2tanh_t(network_config(inputs, width), 'V0', 'cpu').double()
         # Start at the known terminal function, not at an analytic value function.
@@ -113,10 +136,14 @@ class ValueCritic(nn.Module):
         if x.shape[-1] != self.n:
             raise ValueError('Critic expects the complete joint state')
         t = time_column(t, x)
-        correction = self.correction(t.reshape(-1, 1), wealth_features(x.reshape(-1, self.n), self.log_features))
+        correction = self.correction(t.reshape(-1, 1), self.features(x.reshape(-1, self.n)))
         g = self.game.terminal_cost(x.reshape(-1, self.n))[:, self.player:self.player + 1]
         g = g.reshape(x.shape[:-1] + (1,))
         return g + (self.horizon - t) * correction.reshape_as(g)
+
+    def features(self, x):
+        """The correction network's wealth inputs (x of shape (batch, n))."""
+        return wealth_features(x, self.log_features, self.wealth)
 
     def gradient(self, t, x, create_graph=False):
         with torch.enable_grad():
@@ -133,6 +160,78 @@ class ValueCritic(nn.Module):
             shifted[..., j] += self.reward
             values.append(self(t, shifted) - base)
         return torch.cat(values, dim=-1)
+
+
+class RelativeValueCritic(ValueCritic):
+    """V_i(t,x) = g_i(x_i) (1 + (T - t) N_i(t,x)) for a positive terminal cost g_i (CARA; package 20261208a).
+
+    The network and inputs of ValueCritic; it represents the relative correction (V - g) / g instead of V - g, and
+    its regression is relative: (V - Y) / g_i(x_i), i.e. R = (T - t) N against (Y - g) / g (training.fit_critic_batch,
+    sobolev.critic_objective). Where the value varies by orders of magnitude across the visited states (CARA with a
+    wide initial law, g_i ~ exp(-gamma_i x_i)), the absolute regression of ValueCritic is dominated by the low-wealth
+    states and its gradient and jumps are poor elsewhere; relative to g they are the same quantities as before."""
+    relative = True
+
+    def __init__(self, game, player, width=64, log_features=False):
+        if game.config.terminal_cost_kind != 'cara':
+            raise ValueError('the relative critic needs a positive terminal cost (CARA)')
+        super().__init__(game, player, width, log_features)
+
+    def forward(self, t, x):
+        if x.shape[-1] != self.n:
+            raise ValueError('Critic expects the complete joint state')
+        t = time_column(t, x)
+        correction = self.correction(t.reshape(-1, 1), self.features(x.reshape(-1, self.n)))
+        g = self.game.terminal_cost(x.reshape(-1, self.n))[:, self.player:self.player + 1]
+        g = g.reshape(x.shape[:-1] + (1,))
+        return g * (1. + (self.horizon - t) * correction.reshape_as(g))
+
+    def regression_scale(self, x):
+        """g_i(x_i), the scale of the relative regression (no gradient)."""
+        with torch.no_grad():
+            return self.game.terminal_cost(x.reshape(-1, self.n))[:, self.player:self.player + 1].reshape(
+                x.shape[:-1] + (1,))
+
+
+class ScaledValueCritic(ValueCritic):
+    """V_i(t,x) = g_i(x_i) + s_i(x_i) (T - t) N_i(t,x), s_i(x) = g_i'(x) / g_i'(xbar) (package 20261209a, every model).
+
+    The correction is measured in units of terminal wealth: s_i is the marginal terminal cost, normalized to 1 at the
+    median initial wealth xbar, and every regression is on (V - Y) / s_i(x_i), i.e. R = (T - t) N against
+    (Y - g) / s (training.fit_critic_batch, sobolev.critic_objective). A positive weight that depends on the state
+    only leaves the minimizer of the regression, E[Y | t, x], unchanged; it sets which states the network fits
+    first, so that the errors of the critic are comparable across wealth levels. The same rule for every utility:
+    linear s = 1 (exactly ValueCritic, bit for bit); CARA s = exp(-gamma (x - xbar)) = gamma g (RelativeValueCritic
+    with N scaled by 1 / gamma); CRRA s = (x / xbar)^(-gamma), plus the slope of the low-wealth penalty if any."""
+    relative = True
+
+    def __init__(self, game, player, width=64, log_features=False):
+        super().__init__(game, player, width, log_features)
+        self.scale_wealth = initial_median(game.config)
+        reference = torch.full((1, game.n), self.scale_wealth, dtype=torch.float64)
+        slope = float(game.terminal_gradient(reference)[0, player])
+        if not (math.isfinite(slope) and slope < 0):
+            raise ValueError('the scaled critic needs a decreasing terminal cost (g\' < 0 at the median wealth)')
+        self.scale_slope = slope
+
+    def scale(self, x):
+        """s_i(x_i) = g_i'(x_i) / g_i'(xbar) > 0, shape x.shape[:-1] + (1,) (differentiable in x)."""
+        slope = self.game.terminal_gradient(x.reshape(-1, self.n))[:, self.player:self.player + 1]
+        return (slope / self.scale_slope).reshape(x.shape[:-1] + (1,))
+
+    def forward(self, t, x):
+        if x.shape[-1] != self.n:
+            raise ValueError('Critic expects the complete joint state')
+        t = time_column(t, x)
+        correction = self.correction(t.reshape(-1, 1), self.features(x.reshape(-1, self.n)))
+        g = self.game.terminal_cost(x.reshape(-1, self.n))[:, self.player:self.player + 1]
+        g = g.reshape(x.shape[:-1] + (1,))
+        return g + self.scale(x) * ((self.horizon - t) * correction.reshape_as(g))
+
+    def regression_scale(self, x):
+        """s_i(x_i), the scale of the regression (no gradient)."""
+        with torch.no_grad():
+            return self.scale(x)
 
 
 class ExponentialActor(nn.Module):
@@ -214,7 +313,7 @@ class SpendingRateActor(nn.Module):
     """
     regression_space = 'signed cube-root latent of the spending rate u = c a / x; u = max(z,0)^3'
 
-    def __init__(self, n, player, cost, width=64, initial_rate=.32, *, body='default', init='zero'):
+    def __init__(self, n, player, cost, width=64, initial_rate=.32, *, body='default', init='zero', wealth=None):
         super().__init__()
         if not 0 <= player < n:
             raise ValueError('Invalid player index')
@@ -223,6 +322,7 @@ class SpendingRateActor(nn.Module):
         if not (math.isfinite(initial_rate) and initial_rate >= 0):
             raise ValueError('initial_rate must be finite and nonnegative')
         self.n, self.player, self.cost = n, player, float(cost)
+        self.wealth = _wealth(wealth)
         self.cap = None
         self.register_buffer('initial_latent', torch.tensor(initial_rate ** (1. / 3.), dtype=torch.float64))
         self.residual = actor_body(2 * n, width, body)
@@ -232,7 +332,7 @@ class SpendingRateActor(nn.Module):
         if x.shape[-1] != self.n:
             raise ValueError('Actor expects the complete joint state')
         t = time_column(t, x)
-        output = self.residual(t.reshape(-1, 1), wealth_features(x.reshape(-1, self.n), True))
+        output = self.residual(t.reshape(-1, 1), wealth_features(x.reshape(-1, self.n), True, self.wealth))
         latent = (self.initial_latent + output).reshape(t.shape)
         if not torch.isfinite(latent).all():
             raise FloatingPointError('Spending-rate actor produced nonfinite latent values')
@@ -265,13 +365,14 @@ class EffortActor(nn.Module):
     """
     regression_space = 'signed cube-root latent of the effort a; a = max(z,0)^3'
 
-    def __init__(self, n, player, width=64, initial_action=.8, *, body='default', init='zero'):
+    def __init__(self, n, player, width=64, initial_action=.8, *, body='default', init='zero', wealth=None):
         super().__init__()
         if not 0 <= player < n:
             raise ValueError('Invalid player index')
         if not (math.isfinite(initial_action) and initial_action >= 0):
             raise ValueError('initial_action must be finite and nonnegative')
         self.n, self.player = n, player
+        self.wealth = _wealth(wealth)
         self.cap = None
         self.register_buffer('initial_latent', torch.tensor(initial_action ** (1. / 3.), dtype=torch.float64))
         self.residual = actor_body(n, width, body)
@@ -281,7 +382,7 @@ class EffortActor(nn.Module):
         if x.shape[-1] != self.n:
             raise ValueError('Actor expects the complete joint state')
         t = time_column(t, x)
-        output = self.residual(t.reshape(-1, 1), wealth_features(x.reshape(-1, self.n), False))
+        output = self.residual(t.reshape(-1, 1), wealth_features(x.reshape(-1, self.n), False, self.wealth))
         latent = (self.initial_latent + output).reshape(t.shape)
         if not torch.isfinite(latent).all():
             raise FloatingPointError('Effort actor produced nonfinite latent values')
@@ -315,12 +416,13 @@ class _PositiveExpActor(nn.Module):
     features_log = False
     regression_space = 'log of the native quantity; q = exp(min(f, log cap))'
 
-    def _setup(self, n, player, width, floor, cap, body='default', init='zero'):
+    def _setup(self, n, player, width, floor, cap, body='default', init='zero', wealth=None):
         if not 0 <= player < n:
             raise ValueError('Invalid player index')
         if not (math.isfinite(floor) and math.isfinite(cap) and 0 < floor < cap):
             raise ValueError('floor and cap must be finite with 0 < floor < cap')
         self.n, self.player = n, player
+        self.wealth = _wealth(wealth)
         self.cap = None                      # no model action cap (interface of the uncapped actors)
         self.floor, self.native_cap = float(floor), float(cap)
         self.log_floor, self.log_cap = math.log(floor), math.log(cap)
@@ -335,7 +437,8 @@ class _PositiveExpActor(nn.Module):
         if x.shape[-1] != self.n:
             raise ValueError('Actor expects the complete joint state')
         t = time_column(t, x)
-        output = self.residual(t.reshape(-1, 1), wealth_features(x.reshape(-1, self.n), self.features_log))
+        output = self.residual(t.reshape(-1, 1),
+                               wealth_features(x.reshape(-1, self.n), self.features_log, self.wealth))
         latent = (self.initial_latent + output).reshape(t.shape)
         if not torch.isfinite(latent).all():
             raise FloatingPointError('Exponential actor produced nonfinite log outputs')
@@ -358,9 +461,9 @@ class ExpEffortActor(_PositiveExpActor):
     """Effort a = exp(min(f, log cap)) for models with unrestricted wealth (CARA, linear); inputs (t, x)."""
     regression_space = 'log effort; a = exp(min(f, log cap))'
 
-    def __init__(self, n, player, width=64, floor=1e-4, cap=50., *, body='default', init='zero'):
+    def __init__(self, n, player, width=64, floor=1e-4, cap=50., *, body='default', init='zero', wealth=None):
         super().__init__()
-        self._setup(n, player, width, floor, cap, body, init)
+        self._setup(n, player, width, floor, cap, body, init, wealth)
 
     def forward(self, t, x):
         return self.native(self.latent(t, x))
@@ -381,36 +484,47 @@ class ExpEffortActor(_PositiveExpActor):
 
 
 class ExpRateActor(_PositiveExpActor):
-    """CRRA: spending rate u = exp(min(f, log cap)), effort a = u x_i / c_i; inputs (t, x, log x)."""
+    """CRRA: spending rate u = exp(min(f, log cap)), effort a = u x_i / c_i; inputs (t, x, log x).
+
+    rate_scale xbar (package 20261208a; default 1): the native quantity is u xbar = c a xbar / x, so effort is
+    a = q x_i / (c_i xbar); with wealth near xbar, q is the spending per unit time c a, as u is for wealth near 1."""
     features_log = True
     regression_space = 'log spending rate u = c a / x; u = exp(min(f, log cap))'
 
-    def __init__(self, n, player, cost, width=64, floor=1e-4, cap=50., *, body='default', init='zero'):
+    def __init__(self, n, player, cost, width=64, floor=1e-4, cap=50., *, body='default', init='zero', wealth=None,
+                 rate_scale=1.):
         super().__init__()
         if not (math.isfinite(cost) and cost > 0):
             raise ValueError('cost must be positive and finite')
+        if not (math.isfinite(rate_scale) and rate_scale > 0):
+            raise ValueError('rate_scale must be positive and finite')
         self.cost = float(cost)
-        self._setup(n, player, width, floor, cap, body, init)
+        self.rate_scale = float(rate_scale)
+        # c xbar (= c when xbar = 1): native quantity = c xbar a / x.
+        self.rate_denominator = self.cost * self.rate_scale
+        self._setup(n, player, width, floor, cap, body, init, wealth)
 
     def spending_rate(self, t, x):
-        return self.native(self.latent(t, x))
+        """The spending rate u = c a / x (the native quantity divided by rate_scale)."""
+        return self.native(self.latent(t, x)) / self.rate_scale
 
     def forward(self, t, x):
-        return self.spending_rate(t, x) * x[..., self.player:self.player + 1] / self.cost
+        return self.native(self.latent(t, x)) * x[..., self.player:self.player + 1] / self.rate_denominator
 
     def latent_to_action(self, latent, x):
-        return self.native(latent) * x[..., self.player:self.player + 1] / self.cost
+        return self.native(latent) * x[..., self.player:self.player + 1] / self.rate_denominator
 
     def log_action(self, latent, x):
         """log of latent_to_action, computed without exp (the Poisson actor loss)."""
-        return latent.clamp_max(self.log_cap) + x[..., self.player:self.player + 1].log() - math.log(self.cost)
+        return (latent.clamp_max(self.log_cap) + x[..., self.player:self.player + 1].log()
+                - math.log(self.rate_denominator))
 
     def _native_of_effort(self, effort, x):
-        return self.cost * effort / x[..., self.player:self.player + 1]
+        return self.rate_denominator * effort / x[..., self.player:self.player + 1]
 
     def action_to_latent(self, action, x, *, exit_margin=None):
-        """Log label of the spending rate of a signed effort target (rates <= floor get log(floor))."""
-        return self.native_to_latent(self.cost * action / x[..., self.player:self.player + 1])
+        """Log label of the native quantity of a signed effort target (values <= floor get log(floor))."""
+        return self.native_to_latent(self.rate_denominator * action / x[..., self.player:self.player + 1])
 
 
 class PolicyProfile(nn.Module):

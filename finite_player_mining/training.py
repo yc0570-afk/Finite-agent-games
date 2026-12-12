@@ -50,7 +50,10 @@ def fit_critic_batch(critic, optimizer, t, x, y, *, sobolev_weight=0.,
     critic.train().requires_grad_(True)
     optimizer.zero_grad(set_to_none=True)
     if sobolev_weight == 0:
-        loss = (critic(t, x) - y).square().mean()
+        if getattr(critic, 'relative', False):      # Relative / ScaledValueCritic: (V - Y) / g or / s
+            loss = ((critic(t, x) - y) / critic.regression_scale(x)).square().mean()
+        else:
+            loss = (critic(t, x) - y).square().mean()
         if not torch.isfinite(loss):
             raise RuntimeError('Nonfinite terminal-return regression loss')
         loss.backward()

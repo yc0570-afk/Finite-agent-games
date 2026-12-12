@@ -55,7 +55,9 @@ def main():
     options = SolveOptions(scheme=args.scheme, store_steps=args.store_steps, chunk=args.chunk)
     nodes = args.points ** game.n
     print(f'FD general CRRA: players {args.players or list(range(game.n))}, risk aversions '
-          f'{list(game.risk_aversions)}, low-wealth penalty M={game.ruin_penalty:g} below L={game.ruin_threshold:g}, '
+          f'{list(game.risk_aversions)}, costs {list(game.costs)}, reward {game.reward:g}, '
+          f'block rate {game.block_rate:g}, '
+          f'low-wealth penalty M={game.ruin_penalty:g} below L={game.ruin_threshold:g}, '
           f'{nodes:,} nodes, h={grid.h:.4f}, '
           f'dt={game.horizon / args.time_steps:.5f}, scheme {args.scheme}, threads {args.threads}', flush=True)
     started = time.time()

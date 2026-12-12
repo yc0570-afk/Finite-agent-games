@@ -144,7 +144,8 @@ import torch
 
 from .crra_evaluation import compare_costs
 from .crra_experiment import ExperimentConfig, make_critic, make_profile, unilateral_update
-from .model import ConstantPolicy, GameConfig, MiningGame, with_crra_parameters, with_ruin_penalty
+from .model import (ConstantPolicy, GameConfig, MiningGame, initial_median, network_wealth, rate_scale,
+                    with_crra_parameters, with_game_parameters, with_initial_wealth, with_ruin_penalty)
 from .networks import (EffortActor, ExpEffortActor, ExpRateActor, NotebookBody, PolicyProfile, SpendingRateActor,
                        time_column, wealth_features)
 from .simulator import simulate
@@ -155,14 +156,17 @@ from .training import fit_critics, regression_data
 # 7: package 20261128a. 6: package 20261126d (actor_form). 5: package 20261126b (score states). 4: package
 # 20261126a. 3: package 20261125a. 3-9 are readable by load_run_profiles, not resumable here.
 # 14: package 20261204c (config fields crra_costs, crra_risk_aversions); 13: package 20261204b (ruin_penalty,
-# ruin_threshold); 12: packages 20261202b-20261204a.
-CHECKPOINT_VERSION = 14
-READABLE_CHECKPOINTS = (3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14)
+# ruin_threshold); 12: packages 20261202b-20261204a. 15: package 20261208a (initial_wealth_mean, initial_wealth_std).
+# 16: package 20261210a (crra_reward, crra_block_rate; the exp_cap option).
+# 17: package 20261211a (critic_wealth_spread, network_wealth_spread).
+CHECKPOINT_VERSION = 17
+READABLE_CHECKPOINTS = (3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17)
 ACTOR_INITS = ('constant', 'perturbed', 'random')
 EXP_NEAR_ZERO = ('floor', 'one_sided')
 EXP_LOSSES = ('mixed', 'poisson')
 MONITOR_LAWS = ('nash', 'initial')
 SOBOLEV_WEIGHTINGS = ('none', 'cutoff', 'utility')
+CRITIC_FORMS = ('additive', 'relative', 'scaled')
 SOBOLEV_COORDINATES = ('physical', 'log')
 
 
@@ -245,7 +249,53 @@ def fp_game_config(config):
     one (package 20261204b: --ruin-penalty, --ruin-threshold; None, None: the preset, M = 10 below L = 0.2), and its
     costs and risk aversions, if it sets them (package 20261204c: --costs, --risk-aversions; None: the preset)."""
     game = with_ruin_penalty(game_config(config.model, config.players), config.ruin_penalty, config.ruin_threshold)
-    return with_crra_parameters(game, config.crra_costs, config.crra_risk_aversions)
+    game = with_game_parameters(game, config.crra_costs, config.crra_risk_aversions,
+                                getattr(config, 'crra_reward', None), getattr(config, 'crra_block_rate', None))
+    # Package 20261208a: initial wealth N(mean, sd^2) for every miner (--initial-wealth-mean, --initial-wealth-std).
+    game = with_initial_wealth(game, config.initial_wealth_mean, config.initial_wealth_std)
+    # Package 20261211a: every network standardizes wealth as (x - xbar) / network_wealth_spread (only the
+    # networks' inputs change: GameConfig.wealth_spread is read by model.network_wealth and nothing else).
+    spread = getattr(config, 'network_wealth_spread', None)
+    return game if spread is None else replace(game, wealth_spread=float(spread))
+
+
+def scale_spread(config):
+    """Package 20261211a (--critic-wealth-spread auto, --network-wealth-spread auto): sqrt(s0^2 + r^2 K T / n) of
+    the run's game, the spread of initial wealth (sd s0) and of one player's block rewards over the horizon T when
+    the n players share the K T blocks equally. It is s0 when blocks barely move wealth (the wealth-90 games of
+    package 20261208a: 5.00) and 11.86 in the Sircar setting (4 or 10 players)."""
+    game = fp_game_config(replace(config, critic_wealth_spread=None, network_wealth_spread=None))
+    return math.sqrt(game.initial_std ** 2 + game.reward ** 2 * game.block_rate * game.horizon / config.players)
+
+
+def _critic_game(game, config):
+    """The game the critics are built with: the run's game, whose critics standardize wealth as
+    (x - xbar) / critic_wealth_spread when the run sets it (package 20261211a). Only the critics' inputs change."""
+    spread = getattr(config, 'critic_wealth_spread', None)
+    return game if spread is None else MiningGame(replace(game.config, wealth_spread=float(spread)))
+
+
+def model_record(game_config):
+    """The game recorded in checkpoints and reports: asdict(game_config), without the fields of package 20261208a
+    (reference_wealth, wealth_spread) when they have their defaults, so that the record of every earlier game is
+    unchanged and earlier runs stay readable."""
+    record = _plain(asdict(game_config))
+    if record.get('reference_wealth') == 0 and record.get('wealth_spread') == 1:
+        del record['reference_wealth'], record['wealth_spread']
+    return record
+
+
+def _spread_argument(text):
+    """--critic-wealth-spread / --network-wealth-spread: a positive number or 'auto' (scale_spread)."""
+    if text == 'auto':
+        return text
+    try:
+        value = float(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f'expected a positive number or auto, got {text!r}')
+    if not (math.isfinite(value) and value > 0):
+        raise argparse.ArgumentTypeError(f'expected a positive number or auto, got {text!r}')
+    return value
 
 
 def _float_list(text):
@@ -384,6 +434,27 @@ class FPConfig:
     # aversions 0.2, 0.4, 0.6, 0.8; ten: evenly spaced 0.2-0.3 and 0.2-0.8).
     crra_costs: tuple[float, ...] | None = None
     crra_risk_aversions: tuple[float, ...] | None = None
+    # Package 20261210a (general CRRA only): the reward r of a block and the block rate K (GameConfig.reward,
+    # block_rate); None: the preset's (0.5 and 2). With them the game of Li, Reppen and Sircar (2024) can be run in
+    # units of 90 days (see della/submit_sircar.sh).
+    crra_reward: float | None = None
+    crra_block_rate: float | None = None
+    # Package 20261208a (CARA, linear, general CRRA): every miner's initial wealth N(initial_wealth_mean,
+    # initial_wealth_std^2) (model.with_initial_wealth, which also standardizes the networks' wealth inputs, scales
+    # the CRRA spending-rate actors and references the CARA cost to the mean). None, None (default): the preset law.
+    initial_wealth_mean: float | None = None
+    initial_wealth_std: float | None = None
+    # Package 20261208a (CARA only): 'relative' critics V = g (1 + (T - t) N) with the relative regression
+    # (V - Y) / g (networks.RelativeValueCritic); 'additive' (default): V = g + (T - t) N, as every earlier package.
+    # Package 20261209a (every model): 'scaled' critics V = g + s (T - t) N, s = g' / g'(xbar) the marginal terminal
+    # cost normalized at the median initial wealth, every regression on (V - Y) / s (networks.ScaledValueCritic).
+    critic_form: str = 'additive'
+    # Package 20261211a (with initial_wealth_mean and initial_wealth_std, whose networks standardize wealth as
+    # (x - xbar) / initial_wealth_std): the spread of the critics' inputs only (critic_wealth_spread) or of every
+    # network's, actors, critics and scores (network_wealth_spread; critic_wealth_spread, if also set, wins for the
+    # critics). None (default): initial_wealth_std, as before. scale_spread gives the --...-spread auto value.
+    critic_wealth_spread: float | None = None
+    network_wealth_spread: float | None = None
 
     def __post_init__(self):
         if self.model not in MODELS:
@@ -498,19 +569,62 @@ class FPConfig:
                 object.__setattr__(self, name, float(value))
             if (self.ruin_penalty > 0) != (self.ruin_threshold > 0):
                 raise ValueError('ruin_threshold must be positive when ruin_penalty > 0, and 0 when ruin_penalty = 0')
+        # The crra_* names are historical (package 20261204c); from package 20261210b they also set the CARA game
+        # (risk aversions then absolute: finite and positive).
+        gamma_ok, gamma_what = ((lambda v: 0 < v < 1), 'in (0, 1)') if self.model == 'crra' else \
+            ((lambda v: v > 0), 'finite and positive')
         for name, ok, what in (('crra_costs', lambda v: v > 0, 'finite and positive'),
-                               ('crra_risk_aversions', lambda v: 0 < v < 1, 'in (0, 1)')):
+                               ('crra_risk_aversions', gamma_ok, gamma_what)):
             values = getattr(self, name)
             if values is None:
                 continue
-            if self.model != 'crra':
-                raise ValueError(f'{name} is for the general CRRA model only')
+            if self.model not in ('crra', 'cara'):
+                raise ValueError(f'{name} is for the general CRRA and the CARA models only')
             if isinstance(values, (str, bytes)) or not hasattr(values, '__len__') or len(values) != self.players:
                 raise ValueError(f'{name}: one value per player ({self.players}) expected')
             for v in values:
                 if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or not ok(v):
                     raise ValueError(f'{name}: values must be {what}; got {v!r}')
             object.__setattr__(self, name, tuple(float(v) for v in values))
+        for name in ('crra_reward', 'crra_block_rate'):
+            value = getattr(self, name)
+            if value is None:
+                continue
+            if self.model not in ('crra', 'cara'):
+                raise ValueError(f'{name} is for the general CRRA and the CARA models only')
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) \
+                    or value <= 0:
+                raise ValueError(f'{name} must be finite and positive')
+            object.__setattr__(self, name, float(value))
+        if self.critic_form not in CRITIC_FORMS:
+            raise ValueError(f'critic_form must be one of {CRITIC_FORMS}')
+        if self.critic_form == 'relative' and self.model != 'cara':
+            raise ValueError('the relative critic needs a positive terminal cost: CARA only')
+        if self.critic_form in ('relative', 'scaled') and self.sobolev_beta > 0 and (
+                self.sobolev_weighting != 'none' or self.sobolev_control_variate
+                or set(player_sobolev_coordinates(self.sobolev_coordinates, self.players)) != {'physical'}):
+            raise ValueError('the relative and scaled critics take the plain residual Sobolev term in physical '
+                             'coordinates')
+        if (self.initial_wealth_mean is None) != (self.initial_wealth_std is None):
+            raise ValueError('initial_wealth_mean and initial_wealth_std go together (both or neither)')
+        if self.initial_wealth_mean is not None:
+            for name in ('initial_wealth_mean', 'initial_wealth_std'):
+                value = getattr(self, name)
+                if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) \
+                        or value <= 0:
+                    raise ValueError(f'{name} must be finite and positive')
+                object.__setattr__(self, name, float(value))
+        for name in ('critic_wealth_spread', 'network_wealth_spread'):
+            value = getattr(self, name)
+            if value is None:
+                continue
+            if self.initial_wealth_mean is None:
+                raise ValueError(f'{name} needs initial_wealth_mean and initial_wealth_std (the standardized inputs '
+                                 'of package 20261208a)')
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) \
+                    or value <= 0:
+                raise ValueError(f'{name} must be finite and positive')
+            object.__setattr__(self, name, float(value))
         if isinstance(self.score_validation_games, bool) or not isinstance(self.score_validation_games, int) \
                 or self.score_validation_games < 0:
             raise ValueError('score_validation_games must be a nonnegative integer')
@@ -691,14 +805,18 @@ def training_actors(game, config, rounds, seed):
         return initial_actors(game, rounds, seed)
     init = 'zero' if config.actor_init == 'constant' else 'default'
 
+    wealth = network_wealth(game.config)
+
     def build():
         if game.config.drift_scheme == 'exponential':          # general CRRA: spending-rate actors
-            median = math.exp(game.config.initial_mean)
-            actors = [ExpRateActor(game.n, i, cost, config.width, config.exp_floor, config.exp_cap, init=init)
+            median, scale = initial_median(game.config), rate_scale(game.config)
+            actors = [ExpRateActor(game.n, i, cost, config.width, config.exp_floor, config.exp_cap, init=init,
+                                   wealth=wealth, rate_scale=scale)
                       for i, cost in enumerate(game.config.costs)]
-            starts = [cost * config.initial_action / median for cost in game.config.costs]
+            starts = [cost * config.initial_action * scale / median for cost in game.config.costs]
         else:
-            actors = [ExpEffortActor(game.n, i, config.width, config.exp_floor, config.exp_cap, init=init)
+            actors = [ExpEffortActor(game.n, i, config.width, config.exp_floor, config.exp_cap, init=init,
+                                     wealth=wealth)
                       for i in range(game.n)]
             starts = [config.initial_action] * game.n
         with torch.no_grad():
@@ -736,6 +854,10 @@ class EnsembleMixture(torch.nn.Module):
             self.kind, self.log_features, self.cost = 'effort', False, None
         else:
             raise TypeError('Only effort or spending-rate actors can be mixed')
+        # Package 20261208a: the members' standardized wealth inputs and rate scale (None and 1 by default).
+        self.wealth = getattr(template, 'wealth', None)
+        self.rate_scale = float(getattr(template, 'rate_scale', 1.))
+        self.rate_denominator = None if self.cost is None else self.cost * self.rate_scale
         if not hasattr(template.residual, 'linear1') or isinstance(template.residual, NotebookBody):
             raise TypeError('Mixtures support actors with the default body only')
         # 'exp': exp(min(latent, log cap)) (exp actors); 'cube': max(latent, 0)^3 (latent actors).
@@ -761,6 +883,8 @@ class EnsembleMixture(torch.nn.Module):
             raise TypeError('Members must be actors of the same kind, game and player')
         if self.kind == 'rate' and float(actor.cost) != self.cost:
             raise ValueError('Spending-rate members must share the player cost')
+        if getattr(actor, 'wealth', None) != self.wealth or float(getattr(actor, 'rate_scale', 1.)) != self.rate_scale:
+            raise ValueError('Members must share the wealth standardization and the rate scale')
         if self.output == 'exp' and float(actor.log_cap) != self.log_cap:
             raise ValueError('Exp members must share the cap')
         residual = actor.residual
@@ -798,7 +922,7 @@ class EnsembleMixture(torch.nn.Module):
             raise ValueError('Mixture expects the complete joint state')
         t = time_column(t, x)
         flat_x = x.reshape(-1, self.n)
-        inputs = torch.cat((t.reshape(-1, 1), wealth_features(flat_x, self.log_features)), dim=-1)
+        inputs = torch.cat((t.reshape(-1, 1), wealth_features(flat_x, self.log_features, self.wealth)), dim=-1)
         pieces = []
         for start in range(0, len(inputs), chunk):
             z = torch.einsum('jhd,bd->jbh', self.w1, inputs[start:start + chunk]) + self.b1[:, None, :]
@@ -809,7 +933,7 @@ class EnsembleMixture(torch.nn.Module):
             pieces.append((self.weights[:, None] * native).sum(dim=0))
         mean = torch.cat(pieces)
         if self.kind == 'rate':
-            mean = mean * flat_x[:, self.player] / self.cost
+            mean = mean * flat_x[:, self.player] / self.rate_denominator
         action = mean.reshape(t.shape)
         if not torch.isfinite(action).all():
             raise FloatingPointError('Mixture produced nonfinite efforts')
@@ -966,7 +1090,9 @@ class PlayerScore:
     def __init__(self, game, config):
         kind = LogScoreNetwork if game.config.drift_scheme == 'exponential' else ScoreNetwork
         self.lr = config.score_lr
-        self.network = _seeded(_score_init_seed(config.seed), lambda: kind(game.n, config.score_width).double())
+        wealth = network_wealth(game.config)
+        self.network = _seeded(_score_init_seed(config.seed),
+                               lambda: kind(game.n, config.score_width, wealth=wealth).double())
         self.optimizer = torch.optim.Adam(self.network.parameters(), lr=self.lr)
         self.network.eval().requires_grad_(False)
 
@@ -1262,7 +1388,7 @@ def _fresh_critic(game, config, critic, rivals, start, player, iteration, stream
     was fitted to that same profile at the start of the search). Returns the new optimizer and a record."""
     tick = time.perf_counter()
     fresh = _seeded(_reset_critic_seed(config.seed, iteration, player),
-                    lambda: make_critic(game, player, config.width).double())
+                    lambda: make_critic(_critic_game(game, config), player, config.width, config.critic_form).double())
     critic.load_state_dict(fresh.state_dict())
     optimizer = torch.optim.Adam(critic.parameters(), lr=config.critic_lr)
     losses = critic_fit(game, _profile(_replace(rivals, player, start)), [critic], [optimizer],
@@ -1516,8 +1642,10 @@ class _State:
         n = game.n
         # The working actor of player i is its latest best response (the start of its next search).
         self.working = training_actors(game, config, self.rounds, _init_seed(config.seed, 1))
+        critic_game = _critic_game(game, config)
         self.critics = [_seeded(_init_seed(config.seed, 10 + i),
-                                lambda i=i: make_critic(game, i, config.width).double()) for i in range(n)]
+                                lambda i=i: make_critic(critic_game, i, config.width, config.critic_form).double())
+                        for i in range(n)]
         self.actor_optimizers = [torch.optim.Adam(a.parameters(), lr=config.actor_lr) for a in self.working]
         self.critic_optimizers = [torch.optim.Adam(c.parameters(), lr=config.critic_lr) for c in self.critics]
         self.best_responses = [[] for _ in range(n)]       # every round's best response (state dicts)
@@ -1554,7 +1682,7 @@ class _State:
     def checkpoint(self, source):
         return dict(
             version=CHECKPOINT_VERSION, config=_plain(asdict(self.config)),
-            model=_plain(asdict(self.game.config)), source_sha256=source,
+            model=model_record(self.game.config), source_sha256=source,
             completed_iterations=self.completed, training_seconds=self.training_seconds,
             best_responses=self.best_responses,
             working=[a.state_dict() for a in self.working],
@@ -1602,7 +1730,7 @@ def load_run_profiles(output, every_round=False):
     saved = torch.load(output / 'checkpoint.pt', map_location='cpu', weights_only=True)
     config = config_from_checkpoint(saved['config'])
     game = MiningGame(fp_game_config(config))
-    if _plain(asdict(game.config)) != saved['model']:
+    if model_record(game.config) != saved['model']:
         raise ValueError('Saved game differs from the game of this config (model preset with the run\'s '
                          'low-wealth penalty)')
     state = _State(game, config)
@@ -1810,7 +1938,8 @@ def _probe(game, config, rounds, rivals, rival_kind, player, last_best_response,
     best response with a fresh critic, and the cost of the result minus the cost of the player's policy."""
     base = _probe_base(config.seed, player)
     actor = deepcopy(last_best_response).train().requires_grad_(True)
-    critic = _seeded(base + 5, lambda: make_critic(game, player, config.width).double())
+    critic = _seeded(base + 5, lambda: make_critic(_critic_game(game, config), player, config.width,
+                                                   config.critic_form).double())
     critic_optimizer = torch.optim.Adam(critic.parameters(), lr=config.critic_lr)
     actor_optimizer = torch.optim.Adam(actor.parameters(), lr=config.actor_lr)
     stream = dict(critic=rng(base + 1), targets=rng(base + 2), actor=rng(base + 3))
@@ -1867,6 +1996,19 @@ def actor_description(config):
 
 
 def critic_loss_description(config):
+    if config.critic_form == 'relative':
+        return _critic_loss_description(config) + (
+            '. Relative critics (package 20261208a): V_i = g_i (1 + (T - t) N_i), every regression on '
+            '(V_i - Y) / g_i(x_i) (the Sobolev term on R = (T - t) N_i with target (Y - g_i) / g_i)')
+    if config.critic_form == 'scaled':
+        return _critic_loss_description(config) + (
+            ". Scaled critics (package 20261209a): V_i = g_i + s_i (T - t) N_i with s_i(x_i) = g_i'(x_i) / g_i'(xbar), "
+            'the marginal terminal cost normalized at the median initial wealth xbar, every regression on '
+            '(V_i - Y) / s_i(x_i) (the Sobolev term on R = (T - t) N_i with target (Y - g_i) / s_i)')
+    return _critic_loss_description(config)
+
+
+def _critic_loss_description(config):
     if config.sobolev_beta == 0:
         return ('value-only: Monte Carlo regression of V_i on realized terminal costs (MSE); final probes use '
                 'fresh value-only critics')
@@ -1934,7 +2076,7 @@ def _report_base(game, config, mode, source, output):
                             if game.n == 4 else 'none: no finite-difference reference exists for ten '
                             'players; exploitability estimates and final probes only')}[config.model],
         config=_plain(asdict(config)), round_settings=_plain(asdict(round_config(config))),
-        model_config=_plain(asdict(game.config)),
+        model_config=model_record(game.config),
         analytic_nash=None if nash is None else nash.tolist(),
         source_sha256=source, torch_version=torch.__version__, history=[])
     if nash is not None:
@@ -1981,7 +2123,7 @@ def _run_locked(config, output, mode, resume, max_seconds, stop_after, workers=1
     if resume:
         saved = torch.load(output / 'checkpoint.pt', map_location='cpu', weights_only=True)
         if saved.get('version') != CHECKPOINT_VERSION or saved['config'] != _plain(asdict(config)) \
-                or saved['model'] != _plain(asdict(game.config)):
+                or saved['model'] != model_record(game.config):
             raise ValueError('Checkpoint configuration differs from this run; refusing to resume')
         if saved['source_sha256'] != source:
             raise ValueError('Source code differs from the checkpoint; resume with the same package')
@@ -2270,10 +2412,20 @@ def write_summary(report, output):
     lines = [f"# Damped simultaneous fictitious play ({report['model']}, {report['players']} players, "
              + (f"low-wealth penalty M = {game['ruin_penalty']:g} below L = {game.get('ruin_threshold', 0.):g}, "
                 if game.get('ruin_penalty') else '')
+             + (f"initial wealth N({config['initial_wealth_mean']:g}, {config['initial_wealth_std']:g}^2), "
+                if config.get('initial_wealth_mean') is not None else '')
+             + ({'relative': 'relative critics, ', 'scaled': 'scaled critics, '}.get(
+                 config.get('critic_form', 'additive'), ''))
+             + (f"network wealth inputs (x - xbar) / {config['network_wealth_spread']:.4g}, "
+                if config.get('network_wealth_spread') is not None else '')
+             + (f"critic wealth inputs (x - xbar) / {config['critic_wealth_spread']:.4g}, "
+                if config.get('critic_wealth_spread') is not None else '')
              + (f"costs {'/'.join(format(v, 'g') for v in game['costs'])}, risk aversions "
                 f"{'/'.join(format(v, 'g') for v in game['risk_aversions'])}, "
-                if report['model'] == 'crra' and game.get('costs') and game.get('risk_aversions')
+                if report['model'] in ('crra', 'cara') and game.get('costs') and game.get('risk_aversions')
                 and (config.get('crra_costs') or config.get('crra_risk_aversions')) else '')
+             + (f"reward {game['reward']:g}, block rate {game['block_rate']:g}, "
+                if config.get('crra_reward') is not None or config.get('crra_block_rate') is not None else '')
              + f"eta = {config['outer_damping']:g}" + (', exp actors' if config.get('actor_form') == 'exp' else '')
              + (f", label weight {config['actor_latent_weight']:g}" if config.get('actor_latent_weight', .3) != .3 else '')
              + (', one-sided near-zero' if config.get('exp_near_zero', 'floor') == 'one_sided' else '')
@@ -2482,10 +2634,32 @@ def parse_args(argv=None):
                         help='general CRRA: L of the low-wealth penalty (default: the preset, 0.2); give together '
                              'with --ruin-penalty')
     parser.add_argument('--costs', type=_float_list, default=None,
-                        help='general CRRA: the costs, one per player, comma-separated (default: the preset)')
-    parser.add_argument('--risk-aversions', type=_float_list, default=None,
-                        help='general CRRA: the relative risk aversions in (0, 1), one per player, comma-separated '
+                        help='general CRRA and (package 20261210b) CARA: the costs, one per player, comma-separated '
                              '(default: the preset)')
+    parser.add_argument('--risk-aversions', type=_float_list, default=None,
+                        help='general CRRA: the relative risk aversions in (0, 1); CARA (package 20261210b): the '
+                             'absolute risk aversions, positive; one per player, comma-separated (default: the preset)')
+    parser.add_argument('--reward', type=float, default=None,
+                        help='general CRRA and CARA: the reward r of a block (default: the preset, 0.5)')
+    parser.add_argument('--block-rate', type=float, default=None,
+                        help='general CRRA and CARA: the block rate K, blocks per unit time (default: the preset, 2)')
+    parser.add_argument('--exp-cap', type=float, default=None,
+                        help='exp actors: the safeguard cap of the effort, or of the CRRA spending quantity '
+                             'u xbar (default 50); raise it when equilibrium spending per unit time approaches it')
+    parser.add_argument('--initial-wealth-mean', type=float, default=None,
+                        help='every model: initial wealth N(mean, sd^2) for every miner (default: the preset law); '
+                             'give together with --initial-wealth-std')
+    parser.add_argument('--initial-wealth-std', type=float, default=None,
+                        help='the standard deviation of that initial wealth; give together with --initial-wealth-mean')
+    parser.add_argument('--critic-wealth-spread', type=_spread_argument, default=None,
+                        help='with --initial-wealth-mean/-std: the critics standardize wealth as (x - xbar) / S '
+                             '(default S = the initial sd); auto: sqrt(sd^2 + r^2 K T / n) (package 20261211a)')
+    parser.add_argument('--network-wealth-spread', type=_spread_argument, default=None,
+                        help='the same for every network (actors, critics, scores) (package 20261211a)')
+    parser.add_argument('--critic-form', choices=CRITIC_FORMS, default='additive',
+                        help="'scaled' (every model): critics V = g + s (T - t) N with s = g' / g'(xbar) and the "
+                             "regression (V - Y) / s; CARA only: 'relative' critics V = g (1 + (T - t) N) with the "
+                             "regression (V - Y) / g; default 'additive': V = g + (T - t) N")
     return parser.parse_args(argv)
 
 
@@ -2524,11 +2698,25 @@ def main(argv=None):
         fields['crra_costs'] = args.costs
     if args.risk_aversions is not None:
         fields['crra_risk_aversions'] = args.risk_aversions
+    if args.reward is not None:
+        fields['crra_reward'] = args.reward
+    if args.block_rate is not None:
+        fields['crra_block_rate'] = args.block_rate
+    if args.exp_cap is not None:
+        fields['exp_cap'] = args.exp_cap
+    if args.initial_wealth_mean is not None or args.initial_wealth_std is not None:
+        fields.update(initial_wealth_mean=args.initial_wealth_mean, initial_wealth_std=args.initial_wealth_std)
+    if args.critic_form != 'additive':
+        fields['critic_form'] = args.critic_form
     config = (FPConfig(model=args.model, players=args.players, **fields) if args.mode == 'formal'
               else FPConfig.smoke(args.model, args.players, **fields))
     overrides = dict(seed=args.seed)
     if args.outer_iterations is not None:
         overrides['outer_iterations'] = args.outer_iterations
+    for name in ('critic_wealth_spread', 'network_wealth_spread'):        # package 20261211a
+        value = getattr(args, name)
+        if value is not None:
+            overrides[name] = scale_spread(config) if value == 'auto' else value
     config = replace(config, **overrides)
     run_fictitious_play(config, args.output, args.mode, args.resume, args.max_seconds, args.threads,
                         workers=args.workers)
