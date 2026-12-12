@@ -67,7 +67,7 @@ class ConfigTests(unittest.TestCase):
                 fp.FPConfig(model='crra', players=4, **bad)
         with self.assertRaises(ValueError):
             fp.FPConfig(model='linear', players=10, crra_costs=[.25] * 10)
-        # package 20261210b: the CARA game takes them too (tests/test_sircar_options.py)
+        # package 20261210b: the CARA game takes them too (tests/test_paper_setting_options.py)
         self.assertEqual(fp.FPConfig(model='cara', players=10, crra_costs=[.25] * 10).crra_costs, (.25,) * 10)
 
     def test_with_crra_parameters(self):

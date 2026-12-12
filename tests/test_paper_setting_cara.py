@@ -1,4 +1,4 @@
-"""Package 20261210b: the CARA versions of the Sircar-setting games (della/sircar_names.py, della/submit_sircar_cara.sh):
+"""Package 20261210b: the CARA versions of the paper-setting games (della/paper_setting_names.py, della/submit_paper_setting_cara.sh):
 --costs, --risk-aversions (absolute), --reward and --block-rate for the CARA game; four and ten players; games A and B
 with the risk aversions of the CRRA miners at wealth 90 (-align) or the CARA presets' (-preset).
 
@@ -8,7 +8,7 @@ with the risk aversions of the CRRA miners at wealth 90 (-align) or the CARA pre
 - A smoke run of four-player B-preset (the stress game): stopped after one round and resumed, bit for bit the run
   straight through; its records; its trajectory figure against the analytic Nash.
 
-Run from the CRRA directory:  python -m unittest tests.test_sircar_cara -v
+Run from the CRRA directory:  python -m unittest tests.test_paper_setting_cara -v
 """
 from dataclasses import asdict, replace
 import io
@@ -25,7 +25,7 @@ from finite_player_mining import fictitious_play as fp
 from finite_player_mining.model import (GameConfig, MiningGame, is_cara_euler, with_crra_parameters,
                                         with_game_parameters)
 from tests.test_initial_wealth import _same
-from tests.test_sircar_options import _names
+from tests.test_paper_setting_options import _names
 from tests.test_sobolev_fp import _run
 
 DT = torch.float64
@@ -38,7 +38,7 @@ MAIN = ['--outer-damping', '0.5', '--outer-iterations', '60', '--seed', '0',    
 
 
 def parsed(players, game, mode='smoke'):
-    """The FPConfig that fictitious_play.main makes from the flags della/submit_sircar_cara.sh passes."""
+    """The FPConfig that fictitious_play.main makes from the flags della/submit_paper_setting_cara.sh passes."""
     seen = []
     with mock.patch.object(fp, 'run_fictitious_play', lambda config, *a, **k: seen.append(config)):
         fp.main(['--model', 'cara', '--players', str(players), '--output', '/tmp/unused', '--mode', mode] + MAIN
@@ -130,13 +130,13 @@ class ConfigTests(unittest.TestCase):
                                   g.reference_wealth, g.ruin_penalty), ('cara', 'gaussian', 90., 5., 90., 0.))
                 self.assertEqual((config.critic_form, config.outer_iterations, config.players), ('scaled', 60, players))
                 self.assertTrue(names.cara_run('/scratch/x', players, game).endswith(
-                    f"/fpp{players}_cara_sircar{game[0]}_g{game.split('-')[1]}_scaled_eta05_mixed_seed0_v1"))
+                    f"/fpp{players}_cara_paper{game[0]}_g{game.split('-')[1]}_scaled_eta05_mixed_seed0_v1"))
         out = io.StringIO()
         with mock.patch('sys.stdout', out):
             names.main(['/scratch/x', 'cara', '10', 'B-preset', 'run'])
             names.main(['/scratch/x', 'cara', '4', 'A-align', 'flags'])
         lines = out.getvalue().splitlines()
-        self.assertTrue(lines[0].endswith('/fpp10_cara_sircarB_gpreset_scaled_eta05_mixed_seed0_v1'))
+        self.assertTrue(lines[0].endswith('/fpp10_cara_paperB_gpreset_scaled_eta05_mixed_seed0_v1'))
         self.assertEqual(lines[1].split(), names.cara_flags(4, 'A-align'))
         for bad in (['/scratch/x', 'cara', '5', 'A-align', 'run'], ['/scratch/x', 'cara', '4', 'C-align', 'run'],
                     ['/scratch/x', 'cara', '4', 'A-align', 'names'], ['scratch', 'cara', '4', 'A-align', 'run']):
@@ -151,7 +151,7 @@ class RunTests(unittest.TestCase):
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
         cls.config = replace(parsed(4, 'B-preset'), outer_iterations=2)
-        cls.run_dir = Path(cls.tmp.name) / 'fpp4_cara_sircarB_gpreset_scaled_smoke'
+        cls.run_dir = Path(cls.tmp.name) / 'fpp4_cara_paperB_gpreset_scaled_smoke'
         _run(cls.config, cls.run_dir, stop_after=1)
         cls.done = _run(cls.config, cls.run_dir, resume=True)
 

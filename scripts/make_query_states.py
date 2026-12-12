@@ -12,7 +12,7 @@ another penalty is refused.
 
 Blocks (package 20261210a, --blocks): 'bernoulli' (the default, the sampler of every earlier package, bit for bit) lets
 at most one block arrive in a substep, with probability 1 - exp(-K dt); this undercounts blocks by about K dt / 2,
-negligible for the preset rate K = 2 (0.4%) but about 9% for the games of della/sircar_names.py (K = 51.4).
+negligible for the preset rate K = 2 (0.4%) but about 9% for the games of della/paper_setting_names.py (K = 51.4).
 'poisson' draws Poisson(K dt) blocks in each substep and a winner for each (actions held over the substep), as the
 paths of the game; the file then records blocks = 'poisson'.
 

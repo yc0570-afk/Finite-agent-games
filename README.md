@@ -9,9 +9,10 @@ four-player CRRA against a finite-difference (FD) solution of the HJB system.
 
 1. Damped simultaneous fictitious play, $`\eta=0.5,`$ 60 rounds: all players best-respond to the same profile and move
    together. Its fixed points are the Nash equilibria.
-2. Best responses by a model-based actor–critic: the critic evaluates the current policy by Monte Carlo regression
+2. Best responses by a model-based actor–critic: the critic evaluates the current strategy by Monte Carlo regression
    on realized costs, and the actor moves halfway to the pointwise minimizer of the Hamiltonian.
-3. Exponential actor $`a=e^f`$ from a random start: positive and smooth, with a nonzero gradient at every effort level.
+3. Exponential actor: the network $`f`$ gives the effort $`a=e^f,`$ positive and smooth, with a nonzero gradient at every
+   effort level; it starts at its random initialization.
 4. Scaled Sobolev critic: the terminal cost plus a correction in units of its marginal value, so that the fitting error
    counts in wealth under all three utilities; fitted on values and, through a score-based identity, on gradients.
 5. Wealth inputs on the scale of the game: every network reads $`(x-90)/40,`$ scaled to the range that wealth covers
@@ -37,8 +38,9 @@ four-player CRRA against a finite-difference (FD) solution of the HJB system.
 ## 0. The game
 
 - $`N`$ miners with wealth $`X_i(t),`$ $`t\in[0,T].`$ Miner $`i`$ chooses an effort $`a_i(t,X)\ge0,`$ the computing power
-  (hash rate) it mines with, as a feedback on time and the whole wealth vector. Computing costs $`c_i`$ per unit of effort
-  and time: $`dX_i=-c_i\,a_i\,dt\text{.}`$
+  (hash rate) it mines with, as a feedback on time and the whole wealth vector. This rule is its strategy $`\pi_i;`$ the
+  strategies of all miners form the profile $`\pi\text{.}`$ Computing costs $`c_i`$ per unit of effort and time:
+  $`dX_i=-c_i\,a_i\,dt\text{.}`$
 - Blocks arrive at rate $`\lambda;`$ each goes to miner $`i`$ with probability $`a_i/\sum_j a_j`$ and raises the winner's wealth
   by $`r\text{.}`$
 - Each miner minimizes $`\mathrm{E}[g_i(X_i(T))]\text{.}`$ Initial wealth is $`N(90,5^2),`$ independent across miners.
@@ -130,7 +132,7 @@ minimizer over $`a\ge0`$ is $`\max(\hat a,0)\text{.}`$
 
 **3. Target.** $`q=\max(0,(1-\alpha)\,a+\alpha\,\hat a)`$ with $`\alpha=0.5\text{:}`$ halfway to the stationary
 point, cut at zero. It never increases $`H_i,`$ which is convex in $`a,`$ and it is a preconditioned projected
-policy-gradient step:
+policy-gradient step (policy is the reinforcement-learning word for strategy):
 
 ```math
 q=\max\big(0,\,a-\alpha\,\kappa(a)\,\partial_aH_i(a)\big),\qquad \kappa(a)=\frac{(a+B)^2}{p\,(a+\hat a+2B)}>0\text{.}
@@ -141,7 +143,7 @@ Rows with $`Q\le0,`$ $`p\le0`$ or no active rival are handled separately.
 **4. Actor.** Fit the actor to the targets (§1.3).
 
 Let $`J_i(\pi)=\mathrm{E}[g_i(X_i(T))]`$ under the profile $`\pi`$ and $`V_i^\pi`$ its value, with the rivals frozen.
-For any other policy $`\pi_i'`$ of player $`i`$ (profile $`\pi'`$),
+For any other strategy $`\pi_i'`$ of player $`i`$ (profile $`\pi'`$),
 
 ```math
 J_i(\pi')-J_i(\pi)=\mathrm{E}\int_0^T\Big[H_i\big(t,X^{\pi'}_t,\pi_i';V_i^\pi\big)-H_i\big(t,X^{\pi'}_t,\pi_i;V_i^\pi\big)\Big]\,dt,
@@ -153,14 +155,14 @@ $`\delta J_i/\delta\pi_i(t,x)=\partial_aH_i(t,x,\pi_i(t,x);V_i^\pi)`$ in the $`L
 density. The actor takes a damped policy-improvement step instead of a small gradient step, because the scale of
 $`\partial_aH_i`$ varies strongly across states.
 
-The search stops when the policy on the monitor states stops moving (last 5 inner rounds against the 5 before,
+The search stops when the actor's efforts on the monitor states stop moving (last 5 inner rounds against the 5 before,
 relative to the round-to-round noise; 20–100 inner rounds in the first outer round, 10–60 later). The new best
 response is then accepted unless it costs more than the previous one by more than $`\max(3\,\mathrm{SE},\,0.1\%)`$ on
 4,096 paired games, or a cost explodes.
 
 ### 1.3 Actor
 
-Each player's actor is a network $`f_i(t,x)`$ whose output is the log of the effort:
+Each best response is a strategy represented by a network, the actor $`f_i(t,x),`$ whose output is the log of the effort:
 
 ```math
 a_i(t,x)=\exp\big(\min(f_i(t,x),\log 50)\big)\text{.}
@@ -325,7 +327,7 @@ effort is at most $`10^{-3}`$ in every evaluation state, under CRRA its effort R
 from the 31-, 41- and 61-point solutions, the 61-point solution of game B is itself about 0.5% off, more than the
 measured error.
 
-![Error per round](figures/fig2_sircar_error_per_round.png)
+![Error per round](figures/fig2_error_per_round.png)
 
 - Under CARA the runs follow fictitious play with exact best responses (dotted) and level off at about 0.3%; the
   remaining error is learning error of the best responses.
@@ -333,7 +335,7 @@ measured error.
   0.48, 0.43, 0.38, 0.30% (game A) and 0.43, 0.38, 0.34, 0.27% (game B).
 - Final probes (§1.7) find no significant gain for any miner in either CARA game.
 
-![Effort along simulated games, game B](figures/fig3_sircar_trajectories_gameB.png)
+![Effort along simulated games, game B](figures/fig3_trajectories_gameB.png)
 
 Each miner's effort along 2,000 simulated games of game B: median and 5–95% band at each time; grey: input scale 5,
 blue: 40. Top: CARA, as deviation from the Nash effort, which is the same in every game. Bottom: CRRA, as deviation from the FD equilibrium's median at

@@ -13,15 +13,15 @@ import torch
 from finite_player_mining import fictitious_play as fp
 from finite_player_mining.model import MiningGame
 from tests.test_damped_fp import STATE_KEYS, _equal, _strip
-from tests.test_sircar_cara import MAIN, K4
-from tests.test_sircar_options import _names
+from tests.test_paper_setting_cara import MAIN, K4
+from tests.test_paper_setting_options import _names
 from tests.test_sobolev_fp import _run
 
-AUTO_SIRCAR = math.sqrt(5 ** 2 + 3 ** 2 * K4 / 4)               # 11.857...: the same for 4 and 10 players
+AUTO_PAPER_SETTING = math.sqrt(5 ** 2 + 3 ** 2 * K4 / 4)               # 11.857...: the same for 4 and 10 players
 
 
 def parsed(players, game, *extra, mode='smoke'):
-    """The FPConfig that fictitious_play.main makes from the CARA Sircar flags and `extra`."""
+    """The FPConfig that fictitious_play.main makes from the CARA paper-setting flags and `extra`."""
     seen = []
     with mock.patch.object(fp, 'run_fictitious_play', lambda config, *a, **k: seen.append(config)):
         fp.main(['--model', 'cara', '--players', str(players), '--output', '/tmp/unused', '--mode', mode] + MAIN
@@ -46,8 +46,8 @@ class SpreadTests(unittest.TestCase):
         self.assertIsNone(parsed(4, 'B-align').network_wealth_spread)
         for players in (4, 10):
             config = parsed(players, 'B-align', '--critic-wealth-spread', 'auto')
-            self.assertAlmostEqual(config.critic_wealth_spread, AUTO_SIRCAR, places=12)
-            self.assertAlmostEqual(AUTO_SIRCAR, 11.8574, places=4)
+            self.assertAlmostEqual(config.critic_wealth_spread, AUTO_PAPER_SETTING, places=12)
+            self.assertAlmostEqual(AUTO_PAPER_SETTING, 11.8574, places=4)
             self.assertIsNone(config.network_wealth_spread)
         config = parsed(4, 'A-align', '--network-wealth-spread', '12.5', '--critic-wealth-spread', '20')
         self.assertEqual((config.network_wealth_spread, config.critic_wealth_spread), (12.5, 20.))
@@ -100,14 +100,14 @@ class SpreadTests(unittest.TestCase):
                 self.assertEqual(_strip(straight['history']), _strip(split['history']))
                 name = flag[2:].replace('-', '_')
                 self.assertEqual(a['version'], 17)
-                self.assertAlmostEqual(a['config'][name], AUTO_SIRCAR, places=12)
+                self.assertAlmostEqual(a['config'][name], AUTO_PAPER_SETTING, places=12)
                 summary = (Path(tmp) / 'straight' / 'fp_summary.md').read_text()
                 self.assertIn(('critic' if name.startswith('critic') else 'network') + ' wealth inputs', summary)
                 # The checkpoint is read back with the same spreads (critic_diagnostic, tail averages, probes).
                 loaded = fp._State(MiningGame(fp.fp_game_config(fp.config_from_checkpoint(a['config']))),
                                    fp.config_from_checkpoint(a['config']))
                 loaded.load(a)
-                self.assertTrue(all(c.wealth[0] == 90. and abs(c.wealth[1] - AUTO_SIRCAR) < 1e-12
+                self.assertTrue(all(c.wealth[0] == 90. and abs(c.wealth[1] - AUTO_PAPER_SETTING) < 1e-12
                                     for c in loaded.critics))
                 # Another spread is another run: resuming with it is refused.
                 with self.assertRaisesRegex(ValueError, 'differs'):

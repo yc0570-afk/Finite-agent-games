@@ -1,6 +1,6 @@
 """Package 20261210a: the reward r and the block rate K of the general CRRA game (--reward, --block-rate) and the cap
 of the exp actors (--exp-cap), for the four-player games in the setting of Li, Reppen and Sircar (2024) of
-della/sircar_names.py: K' = 4 x 90 / (1001 x 0.007) blocks per 90 days, r = 3, c' = 18 (the paper's 2e-5 per day in
+della/paper_setting_names.py: K' = 4 x 90 / (1001 x 0.007) blocks per 90 days, r = 3, c' = 18 (the paper's 2e-5 per day in
 units of 90 days and 1e4 hashes), initial wealth N(90, 5^2), no low-wealth penalty. Game A: costs 18 x 4, risk
 aversions 0.8 x 4; game B: costs 18, 27, 22.5, 58.5, risk aversions 0.2, 0.4, 0.6, 0.8.
 
@@ -10,9 +10,9 @@ aversions 0.8 x 4; game B: costs 18, 27, 22.5, 58.5, risk aversions 0.2, 0.4, 0.
   is another run; its records and profiles.
 - The scripts: the FD game of the flags, query states and the FD comparison of the run on a small FD of game B,
   refusals for the game of another reward or block rate, the trajectory figure against that FD.
-- The names and flags of della/sircar_names.py: never a penalty.
+- The names and flags of della/paper_setting_names.py: never a penalty.
 
-Run from the CRRA directory:  python -m unittest tests.test_sircar_options -v
+Run from the CRRA directory:  python -m unittest tests.test_paper_setting_options -v
 """
 from argparse import Namespace
 from dataclasses import asdict, replace
@@ -41,7 +41,7 @@ K = 4 * 90 / (1001 * .007)
 
 
 def _names():
-    spec = importlib.util.spec_from_file_location('sircar_names', HERE / 'della' / 'sircar_names.py')
+    spec = importlib.util.spec_from_file_location('paper_setting_names', HERE / 'della' / 'paper_setting_names.py')
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -51,8 +51,8 @@ def quiet(*args, **kwargs):
     pass
 
 
-def sircar_config(game='B', **extra):
-    """The smoke config of a Sircar game (2 rounds), as della/submit_sircar.sh passes it."""
+def paper_setting_config(game='B', **extra):
+    """The smoke config of a paper-setting game (2 rounds), as della/submit_paper_setting.sh passes it."""
     costs, gammas = dict(A=((18.,) * 4, (.8,) * 4), B=((18., 27., 22.5, 58.5), (.2, .4, .6, .8)))[game]
     fields = dict(actor_form='exp', actor_init='random', monitor_law='initial', sobolev_beta=.1, ruin_penalty=0.,
                   ruin_threshold=0., critic_form='scaled', crra_costs=costs, crra_risk_aversions=gammas,
@@ -95,10 +95,10 @@ class GameTests(unittest.TestCase):
                 with_crra_parameters(other, reward=3.)
 
     def test_tullock_efforts(self):
-        a = fp.tullock_actions(fp.fp_game_config(sircar_config('A')))
+        a = fp.tullock_actions(fp.fp_game_config(paper_setting_config('A')))
         torch.testing.assert_close(a, torch.full((4,), K * 3 * 3 / (16 * 18), dtype=DT), rtol=1e-14, atol=0)
         self.assertAlmostEqual(float(a[0]), 1.6055, places=4)
-        b = fp.tullock_actions(fp.fp_game_config(sircar_config('B')))
+        b = fp.tullock_actions(fp.fp_game_config(paper_setting_config('B')))
         torch.testing.assert_close(b, torch.tensor([2.1312, .9134, 1.5223, 0.], dtype=DT), rtol=0, atol=1e-4)
         self.assertEqual(float(b[3]), 0.)                                  # the expensive miner stays out
 
@@ -118,7 +118,7 @@ class ConfigTests(unittest.TestCase):
                     dict(crra_block_rate=float('inf')), dict(crra_reward=True)):
             with self.assertRaises(ValueError, msg=str(bad)):
                 fp.FPConfig(**bad)
-        game = fp.fp_game_config(sircar_config('B'))
+        game = fp.fp_game_config(paper_setting_config('B'))
         self.assertEqual((game.reward, game.block_rate, game.costs, game.risk_aversions),
                          (3., K, (18., 27., 22.5, 58.5), (.2, .4, .6, .8)))
         self.assertEqual((game.ruin_penalty, game.ruin_threshold, game.initial_law, game.initial_mean,
@@ -158,15 +158,15 @@ class RunAndScriptTests(unittest.TestCase):
         cls.args = Namespace(costs=(18., 27., 22.5, 58.5), risk_aversions=(.2, .4, .6, .8), reward=3., block_rate=K,
                              ruin_penalty=0., ruin_threshold=0., initial_wealth_mean=90., initial_wealth_std=5.)
         cls.game = general_game(cls.args)
-        cls.fd = root / 'fd_sircarB_p6'
+        cls.fd = root / 'fd_paperB_p6'
         solve(FDGame.from_game_config(cls.game), FDGrid(math.log(50.), math.log(230.), 6, 16),
               SolveOptions(store_steps=16), output=cls.fd, log=quiet)
         cls.flags = _names().flags('B')
         cls.query = root / 'query.pt'
         make_query_states.main(['--fd', str(cls.fd), '--output', str(cls.query), '--paths', '40', '--substeps', '2',
                                 '--threads', '1', '--blocks', 'poisson'] + cls.flags)
-        cls.config = sircar_config('B')
-        cls.run_dir = root / 'fpg4_crra_sircarB_pen0_scaled_smoke'
+        cls.config = paper_setting_config('B')
+        cls.run_dir = root / 'fpg4_crra_paperB_pen0_scaled_smoke'
         _run(cls.config, cls.run_dir, stop_after=1)
         cls.done = _run(cls.config, cls.run_dir, resume=True)
 
@@ -298,8 +298,8 @@ class NameTests(unittest.TestCase):
             self.assertEqual((parsed.reward, parsed.block_rate, parsed.ruin_penalty, parsed.ruin_threshold),
                              (3., K, 0., 0.))
             n = names.names('/scratch/x', game)
-            self.assertTrue(n['run'].endswith(f'/fpg4_crra_sircar{game}_pen0_scaled_eta05_mixed_phys_seed0_v1'))
-            self.assertTrue(n['fd'][2].endswith(f'/fd_general_4p_sircar{game}_pen0_p61_m128_v1'))
+            self.assertTrue(n['run'].endswith(f'/fpg4_crra_paper{game}_pen0_scaled_eta05_mixed_phys_seed0_v1'))
+            self.assertTrue(n['fd'][2].endswith(f'/fd_general_4p_paper{game}_pen0_p61_m128_v1'))
             self.assertTrue(all('pen0' in v for v in [*n['fd'], n['query'], n['compare'], n['run']]))
         out = io.StringIO()
         with mock.patch('sys.stdout', out):
@@ -307,7 +307,7 @@ class NameTests(unittest.TestCase):
             names.main(['/scratch/x', 'B', 'fd'])
         lines = out.getvalue().splitlines()
         fields = lines[0].split()
-        self.assertEqual(fields[:3], ['sircarB', '50.0', '230.0'])
+        self.assertEqual(fields[:3], ['paperB', '50.0', '230.0'])
         self.assertEqual(len(fields), 10)
         self.assertEqual([line.split()[1:5] for line in lines[1:]],
                          [['16', '8', '31', '64'], ['16', '8', '41', '64'], ['32', '16', '61', '128']])

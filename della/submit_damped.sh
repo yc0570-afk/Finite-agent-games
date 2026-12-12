@@ -54,7 +54,7 @@
 #   --critic-wealth-spread S|auto  with --initial-wealth-mean/-std: the critics standardize wealth as (x - xbar) / S
 #                                  instead of (x - xbar) / sd (package 20261211a); auto: sqrt(sd^2 + r^2 K T / n),
 #                                  the spread of initial wealth and of one player's block rewards (11.86 in the
-#                                  Sircar setting, 5.00 in the wealth-90 games)
+#                                  paper setting, 5.00 in the wealth-90 games)
 #   --network-wealth-spread S|auto the same for every network: actors, critics and scores (package 20261211a)
 # Examples:
 #   bash della/submit_damped.sh cara 10 0.5 40 /scratch/gpfs/SIRCAR/yc0570/FiniteAgentGame/fpd10_cara_eta05_exp_seed0_v1 0 --actor exp

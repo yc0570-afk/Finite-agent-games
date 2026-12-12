@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Usage: bash della/submit_sircar.sh [all|A|B]
+# Usage: bash della/submit_paper_setting.sh [all|A|B]
 # Package 20261210a: the four-player CRRA games in the setting of Li, Reppen and Sircar (2024), scaled critics, NO
-# low-wealth penalty (every job gets --ruin-penalty 0 --ruin-threshold 0; della/sircar_names.py has the units):
+# low-wealth penalty (every job gets --ruin-penalty 0 --ruin-threshold 0; della/paper_setting_names.py has the units):
 #   block rate K' = 4 x 90 / (1001 x 0.007) = 51.377 blocks per 90 days, reward r = 3, cost c' = 18 (the paper's
 #   2e-5 per day, time in units of 90 days, effort in units of 1e4 hashes), initial wealth N(90, 5^2).
 #   A  the paper's miners: costs 18, 18, 18, 18, risk aversions 0.8, 0.8, 0.8, 0.8;
 #   B  costs 18, 27, 22.5, 58.5, risk aversions 0.2, 0.4, 0.6, 0.8;
 #   all  both (the default).
-# For each game, linked by Slurm dependencies (names from della/sircar_names.py, under FD_ROOT):
+# For each game, linked by Slurm dependencies (names from della/paper_setting_names.py, under FD_ROOT):
 #   1. three FD runs on the log-wealth grid from 50 to 230 (p31 m64, p41 m64, p61 m128);
 #   2. the fictitious-play run, with two resume jobs (afterany; a resume job does nothing if the run is complete);
 #      the main configuration: eta 0.5, 60 rounds, exp actors (cap 500 on the spending quantity u xbar, see the
@@ -15,7 +15,7 @@
 #      coordinates, validated scores (2048 / 8192), initial-law monitor states, seed 0, scaled critics;
 #   3. the query states, after p61 (afterok), with Poisson blocks (--blocks poisson);
 #   4. the FD comparison of the run, after the query states, p31 and p41 (afterok) and the last resume job (afterany);
-#   5. its trajectory figure against FD p61 in actor_trajectories_sircar_v1, after p61 (afterok) and the last resume
+#   5. its trajectory figure against FD p61 in actor_trajectories_paper_setting_v1, after p61 (afterok) and the last resume
 #      job (afterany).
 # Checks everything first: if any output exists or any of these jobs is queued or running, nothing is submitted.
 # If an FD run pauses (11 h), the jobs after it fail or wait with DependencyNeverSatisfied: resume it with
@@ -28,8 +28,8 @@ usage() { sed -n '2,23p' "$0" >&2; exit 2; }
 SET=${1:-all}
 case $SET in all) GAMES=(A B) ;; A|B) GAMES=("$SET") ;; *) usage ;; esac
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
-names() { python3 "$root/della/sircar_names.py" "$FD_ROOT" "$@"; }
-job() { python3 "$root/della/sircar_names.py" job "$1" "$2"; }
+names() { python3 "$root/della/paper_setting_names.py" "$FD_ROOT" "$@"; }
+job() { python3 "$root/della/paper_setting_names.py" job "$1" "$2"; }
 
 # Preflight for every game before anything is submitted.
 to_check=()
@@ -58,7 +58,7 @@ for name in "${to_check[@]}"; do
         exit 3
     fi
 done
-echo "Sircar-setting four-player CRRA games (${GAMES[*]}), scaled critics, no low-wealth penalty; code $root"
+echo "paper-setting four-player CRRA games (${GAMES[*]}), scaled critics, no low-wealth penalty; code $root"
 jobid() { awk '/Submitted batch job/{print $4}' <<< "$1" | tail -n 1; }
 mkdir -p "$root/logs"
 
@@ -128,4 +128,4 @@ for G in "${GAMES[@]}"; do
     read -r tag XMIN XMAX FD31 FD41 FD61 QUERY COMPARE RUN PLOTS <<< "$(names "$G" names)"
     echo "Game $G: run $RUN; comparison $COMPARE"
 done
-echo "Figures: $FD_ROOT/actor_trajectories_sircar_v1"
+echo "Figures: $FD_ROOT/actor_trajectories_paper_setting_v1"

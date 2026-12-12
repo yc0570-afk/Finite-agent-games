@@ -4,7 +4,7 @@ The runs in the top-level README (Princeton Della, one worker process per player
 the `report.md` of a comparison with an FD equilibrium: the FD's self-convergence, the final, previous-round and
 last-best-response errors, the error after every round and a breakdown by player and wealth. Each folder in `runs/`
 holds a run's `fp_summary.md`: settings, one row per round, acceptance tests, final accuracy and probes. The full
-`report.json` and `checkpoint.pt` files stay on Della (`/scratch/gpfs/SIRCAR/yc0570/FiniteAgentGame/<run>`).
+`report.json` and `checkpoint.pt` files stay on Della.
 
 Exp actor from a random start (README §1.3), scaled Sobolev critic ($`\beta=0.1,`$ validated score fits; README §1.4),
 no penalty, monitor states from a constant profile, damped fictitious play with $`\eta=0.5,`$ 60 rounds, seed 0.
@@ -20,16 +20,16 @@ Error of the final profile against the analytic Nash on 24,000 games under the N
 
 | Run | Game | Input scale | Error vs Nash (64 / 128 steps) | Training |
 |---|---|---|---:|---:|
-| `fpp4_cara_sircarA_galign_scaled_eta05_mixed_seed0_v1` | A | 5 | 1.13% / 1.13% | 7.7 h |
-| `fpp4_cara_sircarA_galign_scaled_cws40_eta05_mixed_seed0_v1` | A | 40, critics only | 0.33% / 0.33% | 7.7 h |
-| `fpp4_cara_sircarA_galign_scaled_cws25_eta05_mixed_seed0_v1` | A | 25, critics only | 0.79% / 0.78% | 8.4 h |
-| `fpp4_cara_sircarA_galign_scaled_nws40_eta05_mixed_seed0_v1` | A | 40, every network | **0.26% / 0.26%** | 7.3 h |
-| `fpp4_cara_sircarA_galign_scaled_nws25_eta05_mixed_seed0_v1` | A | 25, every network | 0.30% / 0.30% | 8.5 h |
-| `fpp4_cara_sircarB_galign_scaled_eta05_mixed_seed0_v1` | B | 5 | 2.39% / 2.36% | 11.5 h |
-| `fpp4_cara_sircarB_galign_scaled_cws40_eta05_mixed_seed0_v1` | B | 40, critics only | 0.66% / 0.67% | 7.4 h |
-| `fpp4_cara_sircarB_galign_scaled_cws25_eta05_mixed_seed0_v1` | B | 25, critics only | 0.42% / 0.42% | 8.6 h |
-| `fpp4_cara_sircarB_galign_scaled_nws40_eta05_mixed_seed0_v1` | B | 40, every network | **0.35% / 0.35%** | 7.5 h |
-| `fpp4_cara_sircarB_galign_scaled_nws25_eta05_mixed_seed0_v1` | B | 25, every network | 0.51% / 0.51% | 7.8 h |
+| `fpp4_cara_paperA_galign_scaled_eta05_mixed_seed0_v1` | A | 5 | 1.13% / 1.13% | 7.7 h |
+| `fpp4_cara_paperA_galign_scaled_cws40_eta05_mixed_seed0_v1` | A | 40, critics only | 0.33% / 0.33% | 7.7 h |
+| `fpp4_cara_paperA_galign_scaled_cws25_eta05_mixed_seed0_v1` | A | 25, critics only | 0.79% / 0.78% | 8.4 h |
+| `fpp4_cara_paperA_galign_scaled_nws40_eta05_mixed_seed0_v1` | A | 40, every network | **0.26% / 0.26%** | 7.3 h |
+| `fpp4_cara_paperA_galign_scaled_nws25_eta05_mixed_seed0_v1` | A | 25, every network | 0.30% / 0.30% | 8.5 h |
+| `fpp4_cara_paperB_galign_scaled_eta05_mixed_seed0_v1` | B | 5 | 2.39% / 2.36% | 11.5 h |
+| `fpp4_cara_paperB_galign_scaled_cws40_eta05_mixed_seed0_v1` | B | 40, critics only | 0.66% / 0.67% | 7.4 h |
+| `fpp4_cara_paperB_galign_scaled_cws25_eta05_mixed_seed0_v1` | B | 25, critics only | 0.42% / 0.42% | 8.6 h |
+| `fpp4_cara_paperB_galign_scaled_nws40_eta05_mixed_seed0_v1` | B | 40, every network | **0.35% / 0.35%** | 7.5 h |
+| `fpp4_cara_paperB_galign_scaled_nws25_eta05_mixed_seed0_v1` | B | 25, every network | 0.51% / 0.51% | 7.8 h |
 
 ### CRRA
 
@@ -37,18 +37,18 @@ Error of the final profile against the 61-point FD equilibrium on 64,000 query s
 
 | Run | Game | Input scale | Error vs FD | FD comparison |
 |---|---|---|---:|---|
-| `fpg4_crra_sircarA_pen0_scaled_eta05_mixed_phys_seed0_v1` | A | 5 | 0.56% | [A](fd_compare/fp_fd_compare_crra_sircarA_pen0_scaled_v1/report.md) |
-| `fpg4_crra_sircarA_pen0_scaled_cws40_eta05_mixed_phys_seed0_v1` | A | 40, critics only | 0.39% | [A, scale 40](fd_compare/fp_fd_compare_crra_sircarA_pen0_scaled_spread40_v1/report.md) |
-| `fpg4_crra_sircarA_pen0_scaled_cws25_eta05_mixed_phys_seed0_v1` | A | 25, critics only | 0.60% | [A, scale 25](fd_compare/fp_fd_compare_crra_sircarA_pen0_scaled_spread25_v1/report.md) |
-| `fpg4_crra_sircarA_pen0_scaled_nws40_eta05_mixed_phys_seed0_v1` | A | 40, every network | **0.37%** | [A, scale 40](fd_compare/fp_fd_compare_crra_sircarA_pen0_scaled_spread40_v1/report.md) |
-| `fpg4_crra_sircarA_pen0_scaled_nws25_eta05_mixed_phys_seed0_v1` | A | 25, every network | 0.41% | [A, scale 25](fd_compare/fp_fd_compare_crra_sircarA_pen0_scaled_spread25_v1/report.md) |
-| `fpg4_crra_sircarB_pen0_scaled_eta05_mixed_phys_seed0_v1` | B | 5 | 0.64% | [B](fd_compare/fp_fd_compare_crra_sircarB_pen0_scaled_v1/report.md) |
-| `fpg4_crra_sircarB_pen0_scaled_cws40_eta05_mixed_phys_seed0_v1` | B | 40, critics only | 0.62% | [B, scale 40](fd_compare/fp_fd_compare_crra_sircarB_pen0_scaled_spread40_v1/report.md) |
-| `fpg4_crra_sircarB_pen0_scaled_cws25_eta05_mixed_phys_seed0_v1` | B | 25, critics only | 0.57% | [B, scale 25](fd_compare/fp_fd_compare_crra_sircarB_pen0_scaled_spread25_v1/report.md) |
-| `fpg4_crra_sircarB_pen0_scaled_nws40_eta05_mixed_phys_seed0_v1` | B | 40, every network | **0.32%** | [B, scale 40](fd_compare/fp_fd_compare_crra_sircarB_pen0_scaled_spread40_v1/report.md) |
-| `fpg4_crra_sircarB_pen0_scaled_nws25_eta05_mixed_phys_seed0_v1` | B | 25, every network | 0.40% | [B, scale 25](fd_compare/fp_fd_compare_crra_sircarB_pen0_scaled_spread25_v1/report.md) |
-| `fpg4_crra_sircarB_pen0_scaled_cws40_b0_eta05_mixed_phys_seed0_v1` | B | 40, critics only, $`\beta=0`$ | 0.68% | [B, scale 40](fd_compare/fp_fd_compare_crra_sircarB_pen0_scaled_spread40_v1/report.md) |
-| `fpg4_crra_sircarB_pen0_scaled_cws25_b0_eta05_mixed_phys_seed0_v1` | B | 25, critics only, $`\beta=0`$ | 0.50% | [B, scale 25](fd_compare/fp_fd_compare_crra_sircarB_pen0_scaled_spread25_v1/report.md) |
+| `fpg4_crra_paperA_pen0_scaled_eta05_mixed_phys_seed0_v1` | A | 5 | 0.56% | [A](fd_compare/fp_fd_compare_crra_paperA_pen0_scaled_v1/report.md) |
+| `fpg4_crra_paperA_pen0_scaled_cws40_eta05_mixed_phys_seed0_v1` | A | 40, critics only | 0.39% | [A, scale 40](fd_compare/fp_fd_compare_crra_paperA_pen0_scaled_spread40_v1/report.md) |
+| `fpg4_crra_paperA_pen0_scaled_cws25_eta05_mixed_phys_seed0_v1` | A | 25, critics only | 0.60% | [A, scale 25](fd_compare/fp_fd_compare_crra_paperA_pen0_scaled_spread25_v1/report.md) |
+| `fpg4_crra_paperA_pen0_scaled_nws40_eta05_mixed_phys_seed0_v1` | A | 40, every network | **0.37%** | [A, scale 40](fd_compare/fp_fd_compare_crra_paperA_pen0_scaled_spread40_v1/report.md) |
+| `fpg4_crra_paperA_pen0_scaled_nws25_eta05_mixed_phys_seed0_v1` | A | 25, every network | 0.41% | [A, scale 25](fd_compare/fp_fd_compare_crra_paperA_pen0_scaled_spread25_v1/report.md) |
+| `fpg4_crra_paperB_pen0_scaled_eta05_mixed_phys_seed0_v1` | B | 5 | 0.64% | [B](fd_compare/fp_fd_compare_crra_paperB_pen0_scaled_v1/report.md) |
+| `fpg4_crra_paperB_pen0_scaled_cws40_eta05_mixed_phys_seed0_v1` | B | 40, critics only | 0.62% | [B, scale 40](fd_compare/fp_fd_compare_crra_paperB_pen0_scaled_spread40_v1/report.md) |
+| `fpg4_crra_paperB_pen0_scaled_cws25_eta05_mixed_phys_seed0_v1` | B | 25, critics only | 0.57% | [B, scale 25](fd_compare/fp_fd_compare_crra_paperB_pen0_scaled_spread25_v1/report.md) |
+| `fpg4_crra_paperB_pen0_scaled_nws40_eta05_mixed_phys_seed0_v1` | B | 40, every network | **0.32%** | [B, scale 40](fd_compare/fp_fd_compare_crra_paperB_pen0_scaled_spread40_v1/report.md) |
+| `fpg4_crra_paperB_pen0_scaled_nws25_eta05_mixed_phys_seed0_v1` | B | 25, every network | 0.40% | [B, scale 25](fd_compare/fp_fd_compare_crra_paperB_pen0_scaled_spread25_v1/report.md) |
+| `fpg4_crra_paperB_pen0_scaled_cws40_b0_eta05_mixed_phys_seed0_v1` | B | 40, critics only, $`\beta=0`$ | 0.68% | [B, scale 40](fd_compare/fp_fd_compare_crra_paperB_pen0_scaled_spread40_v1/report.md) |
+| `fpg4_crra_paperB_pen0_scaled_cws25_b0_eta05_mixed_phys_seed0_v1` | B | 25, critics only, $`\beta=0`$ | 0.50% | [B, scale 25](fd_compare/fp_fd_compare_crra_paperB_pen0_scaled_spread25_v1/report.md) |
 
 ## Other games with initial wealth $`N(90,5^2)`$ (README §2.3)
 

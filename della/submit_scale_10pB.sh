@@ -4,7 +4,7 @@
 # the ten-player CARA B-align game (heterogeneous: costs 18, 19, ..., 27, absolute risk aversions (0.2, ..., 0.8) / 90;
 # Nash: seven miners) with wider standardized wealth inputs (x - 90) / SPREAD (default 40), for the critics only
 # (tag cws<SPREAD>) and for every network (tag nws<SPREAD>), eta 0.5 (stable for this game: spectral radius 0.74), 60
-# rounds; everything else as the original run fpp10_cara_sircarB_galign_scaled_eta05_mixed_seed0_v1. Each run with
+# rounds; everything else as the original run fpp10_cara_paperB_galign_scaled_eta05_mixed_seed0_v1. Each run with
 # seven resume jobs (about 1.1 h per round) and its trajectory figure against the analytic Nash. Checks everything
 # first: if any output exists or any of these jobs is queued or running, nothing is submitted.
 set -euo pipefail
@@ -20,9 +20,9 @@ else
     echo "SPREAD must be a positive number or auto, got $SPREAD_VALUE" >&2; exit 2
 fi
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
-names() { python3 "$root/della/sircar_names.py" "$FD_ROOT" "$@"; }
-job() { python3 "$root/della/sircar_names.py" job "$1" "$2"; }
-CARA_PLOTS=$FD_ROOT/actor_trajectories_sircar_cara_v1
+names() { python3 "$root/della/paper_setting_names.py" "$FD_ROOT" "$@"; }
+job() { python3 "$root/della/paper_setting_names.py" job "$1" "$2"; }
+CARA_PLOTS=$FD_ROOT/actor_trajectories_paper_setting_cara_v1
 
 base_run() {   # MODEL PLAYERS GAME -> the original run folder
     if [[ $1 == cara ]]; then names cara "$2" "$3" run; else read -r -a n <<< "$(names "$3" names)"; echo "${n[8]}"; fi

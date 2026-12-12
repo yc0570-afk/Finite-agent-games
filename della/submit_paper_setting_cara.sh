@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Usage: bash della/submit_sircar_cara.sh [all|4|10]
-# Package 20261210b: the CARA versions of the Sircar-setting games (della/sircar_names.py has the parameters), scaled
+# Usage: bash della/submit_paper_setting_cara.sh [all|4|10]
+# Package 20261210b: the CARA versions of the paper-setting games (della/paper_setting_names.py has the parameters), scaled
 # critics; the CARA game has no low-wealth penalty (no penalty flag is passed, and the run refuses one):
 #   block rate K' = PLAYERS x 90 / (1001 x 0.007) per 90 days (51.377 for four miners, 128.443 for ten), reward 3,
 #   initial wealth N(90, 5^2), costs and absolute risk aversions by game:
-#     A-align   costs 18 each, risk aversions 0.8 / 90 each (Sircar's miner at wealth 90);
+#     A-align   costs 18 each, risk aversions 0.8 / 90 each (the paper's miner at wealth 90);
 #     A-preset  costs 18 each, the CARA preset's risk aversions;
 #     B-align   costs 18, 27, 22.5, 58.5 (ten: 18, ..., 27), risk aversions 0.2, 0.4, 0.6, 0.8 (ten: 0.2, ..., 0.8) / 90;
 #     B-preset  the same costs, the CARA preset's risk aversions.
@@ -12,7 +12,7 @@
 # For each game: the run (main configuration: eta 0.5, 60 rounds, exp actors, mixed loss with label weight 0.03 and
 # one-sided near-zero, random start, Sobolev beta 0.1 in physical coordinates, validated scores 2048 / 8192,
 # initial-law monitor states, seed 0, scaled critics), resume jobs (afterany; two for four players, four for ten),
-# and its trajectory figure against the analytic Nash in actor_trajectories_sircar_cara_v1 after the last resume job.
+# and its trajectory figure against the analytic Nash in actor_trajectories_paper_setting_cara_v1 after the last resume job.
 # The run itself reports its error against the analytic Nash (held-out final evaluation).
 # Checks everything first: if any output exists or any of these jobs is queued or running, nothing is submitted.
 set -euo pipefail
@@ -23,9 +23,9 @@ SET=${1:-all}
 case $SET in all) SIZES=(4 10) ;; 4|10) SIZES=("$SET") ;; *) usage ;; esac
 GAMES=(A-align A-preset B-align B-preset)
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
-names() { python3 "$root/della/sircar_names.py" "$FD_ROOT" cara "$@"; }
-job() { python3 "$root/della/sircar_names.py" job "$1" "$2"; }
-PLOTS=$FD_ROOT/actor_trajectories_sircar_cara_v1
+names() { python3 "$root/della/paper_setting_names.py" "$FD_ROOT" cara "$@"; }
+job() { python3 "$root/della/paper_setting_names.py" job "$1" "$2"; }
+PLOTS=$FD_ROOT/actor_trajectories_paper_setting_cara_v1
 
 # Preflight for every run before anything is submitted.
 to_check=()
@@ -53,7 +53,7 @@ for name in "${to_check[@]}"; do
         exit 3
     fi
 done
-echo "Sircar-setting CARA games (${SIZES[*]} players: ${GAMES[*]}), scaled critics; code $root"
+echo "paper-setting CARA games (${SIZES[*]} players: ${GAMES[*]}), scaled critics; code $root"
 jobid() { awk '/Submitted batch job/{print $4}' <<< "$1" | tail -n 1; }
 mkdir -p "$root/logs"
 

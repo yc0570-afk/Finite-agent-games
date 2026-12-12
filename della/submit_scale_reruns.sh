@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Usage: bash della/submit_scale_reruns.sh [all|4|10] [SPREAD]
-# Package 20261211a: reruns of the Sircar-setting games with wider standardized wealth inputs, (x - 90) / SPREAD
+# Package 20261211a: reruns of the paper-setting games with wider standardized wealth inputs, (x - 90) / SPREAD
 # instead of (x - 90) / 5 (the initial sd), for the critics only (--critic-wealth-spread SPREAD, tag cws<SPREAD>) or
 # for every network (--network-wealth-spread SPREAD, tag nws<SPREAD>). SPREAD is a positive number (25 -> tag cws25,
 # 12.5 -> cws12p5) or auto (the default; sqrt(5^2 + 3^2 K' / n) = 11.86, fictitious_play.scale_spread; tag
-# cwsauto). Everything else is the configuration of the original runs (della/submit_sircar.sh, submit_sircar_cara.sh:
+# cwsauto). Everything else is the configuration of the original runs (della/submit_paper_setting.sh, submit_paper_setting_cara.sh:
 # 60 rounds, exp actors, mixed loss, random start, Sobolev beta 0.1 in physical coordinates, validated scores
 # 2048 / 8192, initial-law monitor states, seed 0, scaled critics; CRRA also --exp-cap 500 and no penalty):
 #   4   four players, eta 0.5 (tags for SPREAD auto):
@@ -13,7 +13,7 @@
 #         CRRA A        cwsauto, nwsauto
 #       each with two resume jobs and its trajectory figure; for each CRRA game one FD comparison of the original
 #       run and its reruns (the FD runs and query states of package 20261210a), after the last resume jobs, in
-#       fp_fd_compare_crra_sircar{A,B}_pen0_scaled_spread<SPREAD>_v1;
+#       fp_fd_compare_crra_paper{A,B}_pen0_scaled_spread<SPREAD>_v1;
 #   10  ten players, CARA A-align with eta 0.36 (the damping 4 (n - 1) / n^2 at which the symmetric mode of ten
 #       equal miners is stable; 0.5 diverges): eta036 (inputs as before) and cwsauto_eta036, each with seven resume
 #       jobs (about 1.3 h per round, 60 rounds) and its trajectory figure;
@@ -36,9 +36,9 @@ else
     echo "SPREAD must be a positive number or auto, got $SPREAD_VALUE" >&2; exit 2
 fi
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
-names() { python3 "$root/della/sircar_names.py" "$FD_ROOT" "$@"; }
-job() { python3 "$root/della/sircar_names.py" job "$1" "$2"; }
-CARA_PLOTS=$FD_ROOT/actor_trajectories_sircar_cara_v1
+names() { python3 "$root/della/paper_setting_names.py" "$FD_ROOT" "$@"; }
+job() { python3 "$root/della/paper_setting_names.py" job "$1" "$2"; }
+CARA_PLOTS=$FD_ROOT/actor_trajectories_paper_setting_cara_v1
 
 base_run() {   # MODEL PLAYERS GAME -> the original run folder
     if [[ $1 == cara ]]; then names cara "$2" "$3" run; else read -r -a n <<< "$(names "$3" names)"; echo "${n[8]}"; fi
@@ -108,7 +108,7 @@ for name in "${to_check[@]}"; do
         exit 3
     fi
 done
-echo "Sircar-setting reruns with wider wealth inputs (${#RUNS[@]} runs, set $SET); code $root"
+echo "paper-setting reruns with wider wealth inputs (${#RUNS[@]} runs, set $SET); code $root"
 jobid() { awk '/Submitted batch job/{print $4}' <<< "$1" | tail -n 1; }
 mkdir -p "$root/logs"
 

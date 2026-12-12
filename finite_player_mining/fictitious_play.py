@@ -263,7 +263,7 @@ def scale_spread(config):
     """Package 20261211a (--critic-wealth-spread auto, --network-wealth-spread auto): sqrt(s0^2 + r^2 K T / n) of
     the run's game, the spread of initial wealth (sd s0) and of one player's block rewards over the horizon T when
     the n players share the K T blocks equally. It is s0 when blocks barely move wealth (the wealth-90 games of
-    package 20261208a: 5.00) and 11.86 in the Sircar setting (4 or 10 players)."""
+    package 20261208a: 5.00) and 11.86 in the paper setting (4 or 10 players)."""
     game = fp_game_config(replace(config, critic_wealth_spread=None, network_wealth_spread=None))
     return math.sqrt(game.initial_std ** 2 + game.reward ** 2 * game.block_rate * game.horizon / config.players)
 
@@ -436,7 +436,7 @@ class FPConfig:
     crra_risk_aversions: tuple[float, ...] | None = None
     # Package 20261210a (general CRRA only): the reward r of a block and the block rate K (GameConfig.reward,
     # block_rate); None: the preset's (0.5 and 2). With them the game of Li, Reppen and Sircar (2024) can be run in
-    # units of 90 days (see della/submit_sircar.sh).
+    # units of 90 days (see della/submit_paper_setting.sh).
     crra_reward: float | None = None
     crra_block_rate: float | None = None
     # Package 20261208a (CARA, linear, general CRRA): every miner's initial wealth N(initial_wealth_mean,

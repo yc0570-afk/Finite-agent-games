@@ -16,35 +16,35 @@ The FD grid is log-spaced from X_MIN = 50 to X_MAX = 230: blocks raise wealth by
 unit time, so wealth moves much further from 90 than in the wealth-90 games of package 20261208a. On FD-equilibrium
 paths of game B (a p21 FD on 40-260, 4000 paths, Poisson blocks) wealth stayed between 63.5 and 188.0.
 
-  python3 della/sircar_names.py FD_ROOT GAME names
+  python3 della/paper_setting_names.py FD_ROOT GAME names
       one line: TAG X_MIN X_MAX FD_P31 FD_P41 FD_P61 QUERY_STATES COMPARE RUN PLOTS
-  python3 della/sircar_names.py FD_ROOT GAME flags
+  python3 della/paper_setting_names.py FD_ROOT GAME flags
       one line: the game flags of scripts.run_fd_general, scripts.make_query_states, scripts.fp_fd_compare and
       della/submit_damped.sh (always --ruin-penalty 0 --ruin-threshold 0)
-  python3 della/sircar_names.py FD_ROOT GAME fd
+  python3 della/paper_setting_names.py FD_ROOT GAME fd
       one line per FD grid: OUTPUT MEM_GB CPUS POINTS TIME_STEPS JOB_NAME
-  python3 della/sircar_names.py FD_ROOT cara PLAYERS GAME run|flags
+  python3 della/paper_setting_names.py FD_ROOT cara PLAYERS GAME run|flags
       package 20261210b, the CARA versions (PLAYERS 4 or 10; GAME A-align, A-preset, B-align or B-preset): the run
       folder, or the game flags of della/submit_damped.sh (no penalty flags: the CARA game has no penalty)
-  python3 della/sircar_names.py job PREFIX PATH
+  python3 della/paper_setting_names.py job PREFIX PATH
       the job name PREFIX-<first 10 hex digits of the SHA-256 of the resolved PATH>
 
-GAME is A or B. Files under FD_ROOT, with TAG sircarA or sircarB: fd_general_4p_{tag}_pen0_{grid}_v1 (grid p31_m64,
+GAME is A or B. Files under FD_ROOT, with TAG paperA or paperB: fd_general_4p_{tag}_pen0_{grid}_v1 (grid p31_m64,
 p41_m64, p61_m128), fd_query_states_{tag}_pen0_p61.pt, fp_fd_compare_crra_{tag}_pen0_scaled_v1,
-fpg4_crra_{tag}_pen0_scaled_eta05_mixed_phys_seed0_v1 and the figures folder actor_trajectories_sircar_v1 (both
+fpg4_crra_{tag}_pen0_scaled_eta05_mixed_phys_seed0_v1 and the figures folder actor_trajectories_paper_setting_v1 (both
 games). Every path is printed resolved (as submit_damped.sh resolves its output).
 
-CARA versions (package 20261210b, della/submit_sircar_cara.sh): the same reward, initial wealth and costs per miner
+CARA versions (package 20261210b, della/submit_paper_setting_cara.sh): the same reward, initial wealth and costs per miner
 and the same block rate per miner, K' = PLAYERS x 90 / (1001 x 0.007) (128.443 for ten players), with exponential
 utility; GAME picks the costs and the absolute risk aversions:
   A  costs 18 for every miner;            B  costs 18, 27, 22.5, 58.5 (four) or 18, 19, ..., 27 (ten: 18 times the
                                              ratios of the ten-player preset costs 0.2, ..., 0.3);
-  -align   the CRRA risk aversions over the initial wealth 90 (Sircar's 0.8 / 90 for A; for B the CRRA presets
+  -align   the CRRA risk aversions over the initial wealth 90 (the paper's 0.8 / 90 for A; for B the CRRA presets
            0.2, 0.4, 0.6, 0.8 or 0.2, ..., 0.8 (ten), over 90): absolute risk aversion of the CRRA miner at 90, so
            the analytic Nash is the local-CARA reference of the CRRA runs;
   -preset  the CARA presets' own risk aversions (0.25, 0.5, 0.375, 0.75; ten: 0.25, ..., 0.75), not passed: a stress
            test, the CARA value varies by e^20 to e^30 over the wealth the game reaches.
-Runs fpp{PLAYERS}_cara_sircar{A|B}_g{align|preset}_scaled_eta05_mixed_seed0_v1; figures actor_trajectories_sircar_cara_v1.
+Runs fpp{PLAYERS}_cara_paper{A|B}_g{align|preset}_scaled_eta05_mixed_seed0_v1; figures actor_trajectories_paper_setting_cara_v1.
 """
 from __future__ import annotations
 
@@ -61,8 +61,8 @@ GAMES = {'A': (('18', '18', '18', '18'), ('0.8', '0.8', '0.8', '0.8')),
          'B': (('18', '27', '22.5', '58.5'), ('0.2', '0.4', '0.6', '0.8'))}
 X_MIN, X_MAX = 50., 230.
 GRIDS = (('p31_m64', 31, 64, 16, 8), ('p41_m64', 41, 64, 16, 8), ('p61_m128', 61, 128, 32, 16))
-FIGURES = 'actor_trajectories_sircar_v1'
-CARA_FIGURES = 'actor_trajectories_sircar_cara_v1'
+FIGURES = 'actor_trajectories_paper_setting_v1'
+CARA_FIGURES = 'actor_trajectories_paper_setting_cara_v1'
 CARA_GAMES = ('A-align', 'A-preset', 'B-align', 'B-preset')
 CARA_PLAYERS = (4, 10)
 
@@ -116,11 +116,11 @@ def cara_flags(players, game):
 
 def cara_run(root, players, game):
     costs_set, gammas_set = game.split('-')
-    return str(Path(f'{root}/fpp{players}_cara_sircar{costs_set}_g{gammas_set}_scaled_eta05_mixed_seed0_v1').resolve())
+    return str(Path(f'{root}/fpp{players}_cara_paper{costs_set}_g{gammas_set}_scaled_eta05_mixed_seed0_v1').resolve())
 
 
 def names(root, game):
-    tag = f'sircar{game}'
+    tag = f'paper{game}'
     path = lambda name: str(Path(f'{root}/{name}').resolve())
     return dict(tag=tag, fd=[path(f'fd_general_4p_{tag}_pen0_{grid}_v1') for grid, *_ in GRIDS],
                 query=path(f'fd_query_states_{tag}_pen0_p61.pt'),
