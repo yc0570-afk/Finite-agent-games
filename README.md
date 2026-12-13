@@ -365,38 +365,31 @@ Seed 0 and the settings of §1, 60 rounds.
   0.48%, 0.43%, 0.38%, 0.30% (game A) and 0.43%, 0.38%, 0.34%, 0.27% (game B).
 - Final probes (§1.7) find no significant gain for any miner in either CARA game.
 
-![Effort along simulated games, game B](figures/fig3_trajectories_gameB.png)
-
-Each miner's effort along 2,000 simulated games of game B: median and 5–95% band at each time; grey: input scale 5,
-blue: 40. Top: CARA, as deviation from the Nash effort, which is the same in every game. Bottom: CRRA, as deviation from the FD equilibrium's median at
-that time; dotted, the FD equilibrium's own band.
-
 ### 2.2 The wealth input scale
 
-Error with the inputs standardized by 5 (the initial spread), and by 25 or 40 for the critics only or for every
-network: final, and in brackets the mean over rounds 41–60.
+Error with every network (actor, critic and score) reading wealth scaled by 5 (the initial spread), 25 or 40: final,
+and in brackets the mean over rounds 41–60. The runs with only the critics widened are in the
+[results index](results/README.md).
 
 | Input scale | CARA, game A | CARA, game B | CRRA, game A | CRRA, game B |
 |---|---|---|---|---|
 | 5 | 1.13% (1.34%) | 2.39% (3.36%) | 0.56% (0.63%) | 0.64% (0.86%) |
-| 25, critics only | 0.79% (0.96%) | 0.42% (0.72%) | 0.60% (0.62%) | 0.57% (0.75%) |
-| 40, critics only | 0.33% (0.52%) | 0.66% (0.61%) | 0.39% (0.53%) | 0.62% (0.87%) |
-| 25, every network | 0.30% (0.34%) | 0.51% (0.57%) | 0.41% (0.46%) | 0.40% (0.67%) |
-| 40, every network | **0.26% (0.24%)** | **0.35% (0.38%)** | **0.37% (0.42%)** | **0.32% (0.46%)** |
+| 25 | 0.30% (0.34%) | 0.51% (0.57%) | 0.41% (0.46%) | 0.40% (0.67%) |
+| 40 | **0.26% (0.24%)** | **0.35% (0.38%)** | **0.37% (0.42%)** | **0.32% (0.46%)** |
 
-- Widening the scale for every network is best in all four games. Widening it for the critics alone gets most of the
-  way under CARA, where the critic was the main source of error, and little under CRRA.
-- First round below 1%: CARA 57 and never (scale 5) against 7 and 8 (scale 40, every network); CRRA 29 and 42 against
-  4 and 11. With scale 5 both CARA runs lag far behind fictitious play with exact best responses (round 12: 4.1% against
-  0.45% in game A, 16.1% against 0.16% in game B). Part of the faster start comes from the random initial actor, which
-  with scale 40 starts closer to the equilibrium: with exact best responses, 1% is reached at round 6 instead of 11 in
-  game A, and at round 8 instead of 9 in game B. Under CRRA the first-round errors are similar for all scales (62–75%).
-- Spread across games (§1.7), CARA, game B, first 9 days, mean of miners 1–3: 14.3% with scale 5 (miner 3: 21.0%),
-  1.3% (40) and 1.5% (25) for the critics only, 0.67% (40) and 1.3% (25) for every network.
-- The CRRA equilibrium depends on wealth, and the wide scale does not wash it out: in game B the error falls in every
-  own-wealth quartile, most at low wealth (from 1.21%, 1.01%, 0.87%, 0.70% to
-  0.43%, 0.38%, 0.34%, 0.27%).
-- Without the Sobolev term ($`\beta=0,`$ CRRA game B, scale for the critics only): 0.68% (40) and 0.50% (25).
+- With 40 the runs also converge much faster: the error first falls below 1% at rounds 7 and 8 (CARA) and 4 and 11
+  (CRRA), against 57 and never, and 29 and 42, with 5. Under CARA part of this comes from the random initial actor,
+  which starts closer to the equilibrium with the wide scale.
+- With 5 the networks fit the randomness of block arrivals as wiggles in wealth. Under CARA the Nash effort does not
+  depend on wealth, yet in game B a miner's effort in the first 9 days varies across simulated games by 14.3% with 5
+  and by 0.67% with 40. Under CRRA, whose equilibrium does depend on wealth, the wide scale still lowers the error in
+  every own-wealth quartile, most at low wealth.
+
+![Effort along simulated games, game B, input scale 5 and 40](figures/fig3_trajectories_gameB.png)
+
+Each miner's effort along 2,000 simulated games of game B: median and 5–95% band at each time; grey: input scale 5,
+blue: 40. Top: CARA, as deviation from the Nash effort, which is the same in every game. Bottom: CRRA, as deviation
+from the FD equilibrium's median at that time; dotted, the FD equilibrium's own band.
 
 ### 2.3 Ten players, the paper's setting
 
