@@ -1,34 +1,33 @@
 # Finite-player mining games: damped fictitious play with neural best responses
 
 Approximate Nash equilibria of the $`N`$-player continuous-time mining game of Li, Reppen and Sircar, with CARA,
-risk-neutral (linear) and CRRA utilities, all computed with the same algorithm. The main setting is the numerical
-example of their paper: initial wealth $`N(90,5^2)`$ and a 90-day horizon. CARA is checked against the analytic Nash,
-four-player CRRA against a finite-difference (FD) solution of the HJB system.
+risk-neutral (linear) and CRRA utilities. The main setting is the numerical example of their paper: initial wealth
+$`N(90,5^2)`$ and a 90-day horizon. CARA is checked against the analytic Nash, four-player CRRA against a
+finite-difference (FD) solution of the HJB system.
 
 **Method** ([§1](#1-method))
 
-1. Damped simultaneous fictitious play, $`\eta=0.5,`$ 60 rounds: all players best-respond to the same profile and move
-   together. Its fixed points are the Nash equilibria.
-2. Best responses by a model-based actor–critic: the critic evaluates the current strategy by Monte Carlo regression
-   on realized costs, and the actor moves halfway to the pointwise minimizer of the Hamiltonian.
-3. Exponential actor: the network $`f`$ gives the effort $`a=e^f,`$ positive and smooth, with a nonzero gradient at every
-   effort level; it starts at its random initialization.
-4. Scaled Sobolev critic: the terminal cost plus a correction in units of its marginal value, so that the fitting error
-   counts in wealth under all three utilities; fitted on values and, through a score-based identity, on gradients.
-5. Wealth inputs on the scale of the game: every network reads $`(x-90)/40,`$ scaled to the range that wealth covers
-   over the 90 days rather than to the initial spread 5.
+1. [Damped simultaneous fictitious play](#16-outer-iteration), $`\eta=0.5,`$ 60 rounds: all players best-respond to the
+   same profile and move together. Its fixed points are the Nash equilibria.
+2. [Best responses by a model-based actor–critic](#12-best-response-of-player-i): the critic evaluates the current
+   strategy by Monte Carlo regression on realized costs, and the actor moves halfway to the pointwise minimizer of the
+   Hamiltonian.
+3. [Exponential actor](#13-actor): the network $`f`$ gives the effort $`a=e^f,`$ positive and smooth, with a nonzero
+   gradient at every effort level; it starts at its random initialization.
+4. [Scaled Sobolev critic](#14-critic): the known terminal cost plus a network correction multiplied by the marginal
+   value of wealth, so that the network's error is measured in wealth under every utility. Since the best response uses
+   the critic's slope in wealth, the critic is fitted on gradients as well as values; an integration-by-parts identity
+   with the score of the simulated wealth distribution makes this possible without gradient labels.
+5. [Wealth inputs on the scale of the game](#15-wealth-inputs): every network reads $`(x-90)/40,`$ scaled to the range
+   that wealth covers over the 90 days rather than to the initial spread 5.
 
 **Results** ([§2](#2-results))
 
 - Four players, the paper's setting, no low-wealth penalty: 0.26% (identical miners) and 0.35% (heterogeneous miners)
   against the analytic Nash under CARA; 0.37% and 0.32% against the FD solution under CRRA. The FD solution has its own
   error: with 41 instead of 61 grid points per miner it changes by 0.11% (game A) and 0.38% (game B).
-- The input scale matters: with the initial spread 5 the errors are 1.13% and 2.39% (CARA) and 0.56% and 0.64% (CRRA),
-  and the runs need 29 to 57 rounds instead of 4 to 11 to get below 1%, or do not get there in 60 (CARA, game B). Under
-  CARA, where the Nash effort does not depend on wealth, a miner's effort in the first 9 days varies across simulated
-  games by up to 21% with the narrow scale and by less than 1% with the wide one.
-- Other games with initial wealth $`N(90,5^2)`$ (block rate 2, reward 0.5): ten players, 0.30% (CARA) and 0.33%
-  (linear) against the analytic Nash; four-player CRRA 0.40% against FD.
+- With the inputs scaled by the initial spread 5 instead of 40, the errors are 1.13% and 2.39% under CARA and 0.56%
+  and 0.64% under CRRA ([§2.2](#22-the-wealth-input-scale)).
 
 **Contents.** [§0 Game](#0-the-game) · [§1 Method](#1-method) · [§2 Results](#2-results) ·
 [Results index](results/README.md)
@@ -52,8 +51,10 @@ four-player CRRA against a finite-difference (FD) solution of the HJB system.
 | linear | $`-x`$ | analytic Nash |
 | CRRA | $`-(x^{1-\gamma_i}-1)/(1-\gamma_i),`$ $`\gamma_i\in(0,1)`$ | FD solution (four players) |
 
-Under CRRA the simulator holds the spending rate $`u_i=c_ia_i/X_i`$ fixed over each time step,
-$`X_i\leftarrow X_ie^{-u_i\Delta t},`$ so wealth stays positive.
+Under CRRA wealth must stay positive, so between blocks the simulator holds the spending rate $`u_i=c_ia_i/X_i`$ (the
+share of wealth spent per unit of time) fixed over each time step and sets
+$`X_i\leftarrow X_ie^{-u_i\Delta t}\text{.}`$ To first order this is the Euler step
+$`X_i\leftarrow X_i-c_ia_i\Delta t,`$ but wealth never reaches zero.
 
 ### The paper's setting
 
@@ -88,8 +89,17 @@ Game A uses the paper's miners; game B changes only the costs and risk aversions
 
 In game B miner 4 does not mine, in the analytic Nash and in the FD equilibrium.
 
-Under CARA and linear utility the Nash equilibrium is constant in time and wealth: it is the equilibrium of a static
-contest. With $`\theta_i=\gamma_ic_i/(\lambda(1-e^{-\gamma_ir}))`$ (CARA) or $`\theta_i=c_i/(\lambda r)`$ (linear),
+Under CARA and linear utility the Nash equilibrium is constant in time and wealth. It is the equilibrium of a static
+contest in which miner $`i`$ maximizes its share of the blocks minus $`\theta_i`$ times its effort,
+$`a_i/\sum_ja_j-\theta_ia_i,`$ with
+
+```math
+\theta_i=\frac{c_i}{\lambda v_i},\qquad v_i=r\ \ \text{(linear)},\qquad v_i=\frac{1-e^{-\gamma_ir}}{\gamma_i}\ \ \text{(CARA)}\text{.}
+```
+
+$`\theta_i`$ is the cost of one unit of effort as a share of the value of all blocks: $`c_i`$ per unit of time against
+$`\lambda v_i,`$ where $`v_i`$ is what one block is worth to miner $`i\text{:}`$ the reward $`r`$ when risk neutral
+and less under CARA. The equilibrium is
 
 ```math
 a_i^*=A\,(1-\theta_iA)_+,\qquad A=\sum_ja_j^*=\frac{m-1}{\sum_{j\ \text{active}}\theta_j},
@@ -241,11 +251,25 @@ the inputs: the networks can represent the same functions, and derivatives, bloc
 physical wealth. What $`s`$ changes is training. The initialization and the Adam steps are the same in every unit, so
 with a small $`s`$ the networks start out steep in wealth and fit the randomness of block arrivals as wiggles in wealth.
 
-$`s`$ should match the range that wealth covers in the game, not its initial spread. With $`D`$ the largest distance from
-$`\bar x`$ of the 5–95% band of any miner's wealth over the game, take $`s\approx D/1.5,`$ so that the inputs stay within
-about $`\pm1.5\text{.}`$ In game B under CRRA, $`D=61`$ (miner 1 ends with a 95% quantile of 151), so $`s\approx41;`$ with
-$`s=5`$ the inputs reach 12. In the other games of §0 wealth barely moves ($`D\approx9`$), so $`s\approx6,`$ and they use
-$`s=5\text{.}`$ One scale serves all networks and all miners.
+$`s`$ is fixed before training, one value for every network and miner and for every game of a setting. The initial law
+gives the center $`\bar x=90`$ but not $`s\text{:}`$ its spread, 5, is much narrower than the range that wealth covers
+during the game. The following rule needs no reference solution and gives the scale used here.
+
+1. Run a few rounds with a wide provisional scale, simulate games under the resulting profile and measure $`D,`$ the
+   largest distance from $`\bar x`$ of the 5–95% band of any miner's wealth at any time. After 5 rounds, with each
+   miner at its mean effort, 4,000 games give $`D=31`$ in game A and 57 in game B (32 and 61 under the analytic CARA
+   Nash). The provisional scale must be wide: with a narrow one the random initial strategies are extreme (miner 4 of
+   game B starts at effort 6.6).
+2. Take $`s\approx D/1.5,`$ so that the inputs stay within about $`\pm1.5,`$ with the largest $`D`$ of the setting:
+   $`s=40\text{.}`$ Game A alone would give about 20. With $`s=5`$ the inputs of game B reach 12.
+3. Check the choice where a reference exists. Comparing 5, 25 and 40 for every network against the analytic Nash
+   (CARA) and the FD solution (CRRA), 40 is best in both games, 25 next and 5 far behind (§2.2). Without a reference,
+   the best-response change of §1.7, averaged over rounds 41–60, points the same way: 1.90% (game A) and 12.25% (game
+   B) with $`s=5,`$ 0.45% and 0.44% with $`s=40`$ (CARA).
+
+Another game of this family can follow the same steps. Its CARA version always has the analytic Nash of §0 and a
+similar range of wealth (game B: $`D=61`$ under both utilities), so step 3 is always available. In the other games of
+§0 wealth barely moves ($`D\approx9`$), so $`s\approx6,`$ and they use $`s=5\text{.}`$
 
 With $`s=5`$ in the paper's setting the critic is off where the best response reads it. Fitted alone, with every player
 at the CARA Nash profile of game B, its best-response targets in the first 9 days are off by 3.8% and its slope in own
