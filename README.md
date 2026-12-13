@@ -337,27 +337,32 @@ Seed 0 and the settings of §1, 60 rounds.
 
 | | CARA, game A | CARA, game B | CRRA, game A | CRRA, game B |
 |---|---|---|---|---|
-| reference | analytic Nash | analytic Nash | FD | FD |
+| reference | [analytic Nash](#the-papers-setting), effort 1.584 each | [analytic Nash](#the-papers-setting), efforts 2.125, 0.908, 1.502, 0 | [FD solution](#17-evaluation) | [FD solution](#17-evaluation) |
 | error | **0.26%** | **0.35%** | **0.37%** | **0.32%** |
 | FD: 41 against 61 points | – | – | 0.11% | 0.38% |
-| rounds 41–60 mean | 0.24% | 0.38% | 0.42% | 0.46% |
-| first round below 1% | 7 | 8 | 4 | 11 |
-| by miner | 0.30, 0.26, 0.29, 0.18% | 0.36, 0.42, 0.30% | 0.28, 0.56, 0.33, 0.25% | 0.37, 0.37, 0.19% |
+| error, mean of rounds 41–60 | 0.24% | 0.38% | 0.42% | 0.46% |
+| first round with error below 1% | 7 | 8 | 4 | 11 |
+| error by miner | 0.30%, 0.26%, 0.29%, 0.18% | 0.36%, 0.42%, 0.30%, N/A | 0.28%, 0.56%, 0.33%, 0.25% | 0.37%, 0.37%, 0.19%, N/A |
 | active set right | 100% | 100% | – | – |
 | largest best-response change, round 60 | 0.28% | 0.46% | 0.60% | 0.15% |
 | training | 7.3 h | 7.5 h | 8.1 h | 7.9 h |
 
-Per round: CARA on the monitor states, CRRA on the FD query states. In game B miner 4 does not mine: under CARA its
-effort is at most $`10^{-3}`$ in every evaluation state, under CRRA its effort RMS is below $`10^{-4}\text{.}`$ Extrapolated
-from the 31-, 41- and 61-point solutions, the 61-point solution of game B is itself about 0.5% off, more than the
-measured error.
+- Reference: the analytic Nash is the exact equilibrium of the CARA game, from the formula of §0; each miner uses the
+  same effort at every time and wealth. The FD solution is the CRRA equilibrium computed by finite differences on a
+  grid (§1.7).
+- Error: the relative RMSE of the efforts against the reference (§1.7), pooled over the miners and, by miner, for
+  miners 1–4 in order. In game B miner 4 does not mine, so it has no relative error (N/A): under CARA its effort is at
+  most $`10^{-3}`$ in every evaluation state, under CRRA its effort RMS is below $`10^{-4}\text{.}`$
+- Per-round rows: the profile after each round, CARA on the monitor states and CRRA on the FD query states.
+- The FD solution has its own error: extrapolated from the 31-, 41- and 61-point solutions, the 61-point solution of
+  game B is about 0.5% off, more than the measured error.
 
 ![Error per round](figures/fig2_error_per_round.png)
 
 - Under CARA the runs follow fictitious play with exact best responses (dotted) and level off at about 0.3%; the
   remaining error is learning error of the best responses.
 - Under CRRA the error is largest at low wealth but below 0.5% in every own-wealth quartile: from low to high wealth
-  0.48, 0.43, 0.38, 0.30% (game A) and 0.43, 0.38, 0.34, 0.27% (game B).
+  0.48%, 0.43%, 0.38%, 0.30% (game A) and 0.43%, 0.38%, 0.34%, 0.27% (game B).
 - Final probes (§1.7) find no significant gain for any miner in either CARA game.
 
 ![Effort along simulated games, game B](figures/fig3_trajectories_gameB.png)
@@ -389,7 +394,8 @@ network: final, and in brackets the mean over rounds 41–60.
 - Spread across games (§1.7), CARA, game B, first 9 days, mean of miners 1–3: 14.3% with scale 5 (miner 3: 21.0%),
   1.3% (40) and 1.5% (25) for the critics only, 0.67% (40) and 1.3% (25) for every network.
 - The CRRA equilibrium depends on wealth, and the wide scale does not wash it out: in game B the error falls in every
-  own-wealth quartile, most at low wealth (from 1.21, 1.01, 0.87, 0.70% to 0.43, 0.38, 0.34, 0.27%).
+  own-wealth quartile, most at low wealth (from 1.21%, 1.01%, 0.87%, 0.70% to
+  0.43%, 0.38%, 0.34%, 0.27%).
 - Without the Sobolev term ($`\beta=0,`$ CRRA game B, scale for the critics only): 0.68% (40) and 0.50% (25).
 
 ### 2.3 Ten players, the paper's setting
