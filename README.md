@@ -70,7 +70,7 @@ The numerical example of [Li, Reppen and Sircar (2024)](https://doi.org/10.1287/
 
 **Different:**
 
-- 4 miners instead of the paper's mean field of 1001
+- 4 miners (10 in §2.3) instead of the paper's mean field of 1001
 - a CARA version of each game, with absolute risk aversion $`\gamma_i/90`$ (the CRRA miner's at wealth 90), which has an
   analytic Nash
 
@@ -285,7 +285,7 @@ reference $`a^{\mathrm{ref}}`$ is $`\mathrm{RMS}(a-a^{\mathrm{ref}})/\mathrm{RMS
   percentage points). **Active set**: share of these states where exactly the Nash miners have effort above
   $`10^{-3}\text{.}`$
 - **Error against FD** (four-player CRRA): the HJB system solved by finite differences in log wealth on $`[50,230]`$
-  (§2.3: its own grid), 61 points per miner and 128 time steps. Its own error: the difference between the 41- and
+  (§2.4: its own grid), 61 points per miner and 128 time steps. Its own error: the difference between the 41- and
   61-point solutions, and an extrapolation from the 31-, 41- and 61-point solutions. The error is the relative RMSE of
   the efforts on 64,000 query states (4,000 games under the FD equilibrium, at 16 times), pooled over the miners whose FD
   effort RMS is above 0.01.
@@ -368,7 +368,26 @@ network: final, and in brackets the mean over rounds 41–60.
   own-wealth quartile, most at low wealth (from 1.21, 1.01, 0.87, 0.70% to 0.43, 0.38, 0.34, 0.27%).
 - Without the Sobolev term ($`\beta=0,`$ CRRA game B, scale for the critics only): 0.68% (40) and 0.50% (25).
 
-### 2.3 Other games with initial wealth $`N(90,5^2)`$
+### 2.3 Ten players, the paper's setting
+
+CARA only: costs 18 to 27 and $`\gamma_i`$ from 0.2 to 0.8, both evenly spaced, with absolute risk aversion
+$`\gamma_i/90`$ as in §0; the ten miners together find $`\lambda=10\cdot90\cdot0.1427=128.4`$ blocks per unit of time. In
+the Nash equilibrium miners 1–7 mine (total effort 15.6, miner 7 only 0.27) and miners 8–10 do not, but they would
+enter if the others' total effort fell by 2.4%, 6.3% and 9.8%.
+
+Runs of this game are slow: a round takes 0.7–2.2 h, against 7–8 min in §2.1. Each round waits for the slowest miner,
+so it takes about that miner's number of inner rounds times the time of one inner round.
+
+- With full mixtures an inner round takes about 125–150 s, against 21–29 s in the ten-player games with block rate 2
+  (§2.4, §2.5). The simulator evaluates every miner's strategy, a mixture of up to 14 actors (§1.6), at each block to
+  decide who wins it, and a game here has about 128 blocks instead of 2.
+- Each search starts from the miner's previous best response, so the number of inner rounds follows how far the best
+  responses still move. With input scale 5 it fell from 30 per miner in rounds 1–9 to 11 from round 27 on, and the 60
+  rounds took 52 h. With scale 40 (critics only, or every network) rounds 13–18 still take 30–38 per miner: miners 8–10
+  still mine (effort RMS 0.13–0.46) and miner 7 is off by 145–162%. Near the entry threshold a small change in the
+  others' efforts moves these miners in or out, and every best response depends on the others' total effort.
+
+### 2.4 Other games with initial wealth $`N(90,5^2)`$
 
 Block rate 2 and reward 0.5 (§0), input scale 5.
 
@@ -382,7 +401,7 @@ With risk aversions 0.25 to 0.75 at wealth 90, the CARA terminal cost and its sl
 the states. Unscaled, the regression fits only the low-wealth states, and the ten-player run does not converge (18.9–25.9%
 over rounds 41–60).
 
-### 2.4 Earlier version: initial wealth $`N(1,0.5^2)`$
+### 2.5 Earlier version: initial wealth $`N(1,0.5^2)`$
 
 The previous version of this repository used initial wealth $`N(1,0.5^2)`$ (lognormal under CRRA), block rate 2,
 reward 0.5, an unscaled critic and, under CRRA, a low-wealth penalty $`-M((L-x)_+/L)^4`$ added to the utility, with

@@ -50,7 +50,7 @@ Error of the final profile against the 61-point FD equilibrium on 64,000 query s
 | `fpg4_crra_paperB_pen0_scaled_cws40_b0_eta05_mixed_phys_seed0_v1` | B | 40, critics only, $`\beta=0`$ | 0.68% | [B, scale 40](fd_compare/fp_fd_compare_crra_paperB_pen0_scaled_spread40_v1/report.md) |
 | `fpg4_crra_paperB_pen0_scaled_cws25_b0_eta05_mixed_phys_seed0_v1` | B | 25, critics only, $`\beta=0`$ | 0.50% | [B, scale 25](fd_compare/fp_fd_compare_crra_paperB_pen0_scaled_spread25_v1/report.md) |
 
-## Other games with initial wealth $`N(90,5^2)`$ (README §2.3)
+## Other games with initial wealth $`N(90,5^2)`$ (README §2.4)
 
 Block rate 2, reward 0.5, input scale 5.
 
@@ -62,7 +62,7 @@ Block rate 2, reward 0.5, input scale 5.
 | [`fpg4_crra_g0208_pen0_w90s5_scaled_eta05_mixed_phys_seed0_v1`](runs/fpg4_crra_g0208_pen0_w90s5_scaled_eta05_mixed_phys_seed0_v1/fp_summary.md) | CRRA, game C | scaled | 0.40% vs [FD](fd_compare/fp_fd_compare_crra_g0208_w90s5_pen0_scaled_v1/report.md) | 3.4 h |
 | [`fpg4_crra_g0208_pen0_w90s5_eta05_mixed_phys_seed0_v1`](runs/fpg4_crra_g0208_pen0_w90s5_eta05_mixed_phys_seed0_v1/fp_summary.md) | CRRA, game C | unscaled | 0.38% vs [FD](fd_compare/fp_fd_compare_crra_g0208_w90s5_pen0_scaled_v1/report.md) | 3.4 h |
 
-## Previous version: initial wealth $`N(1,0.5^2)`$ (README §2.4)
+## Previous version: initial wealth $`N(1,0.5^2)`$ (README §2.5)
 
 Unscaled critic unless marked; the CRRA runs marked "penalty" use $`M=10,`$ $`L=0.2\text{.}`$ Games A–F are those of the
 previous README (in the git history); their risk aversions (`g…`) and costs (`c…`) are in the run names.
