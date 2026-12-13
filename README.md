@@ -21,8 +21,8 @@ four-player CRRA against a finite-difference (FD) solution of the HJB system.
 **Results** ([§2](#2-results))
 
 - Four players, the paper's setting, no low-wealth penalty: 0.26% (identical miners) and 0.35% (heterogeneous miners)
-  against the analytic Nash under CARA; 0.37% and 0.32% against the FD equilibrium under CRRA, whose 41- and 61-point
-  solutions differ by 0.11% and 0.38%.
+  against the analytic Nash under CARA; 0.37% and 0.32% against the FD solution under CRRA. The FD solution has its own
+  error: with 41 instead of 61 grid points per miner it changes by 0.11% (game A) and 0.38% (game B).
 - The input scale matters: with the initial spread 5 the errors are 1.13% and 2.39% (CARA) and 0.56% and 0.64% (CRRA),
   and the runs need 29 to 57 rounds instead of 4 to 11 to get below 1%, or do not get there in 60 (CARA, game B). Under
   CARA, where the Nash effort does not depend on wealth, a miner's effort in the first 9 days varies across simulated
@@ -39,10 +39,11 @@ four-player CRRA against a finite-difference (FD) solution of the HJB system.
 
 - $`N`$ miners with wealth $`X_i(t),`$ $`t\in[0,T].`$ Miner $`i`$ chooses an effort $`a_i(t,X)\ge0,`$ the computing power
   (hash rate) it mines with, as a feedback on time and the whole wealth vector. This rule is its strategy $`\pi_i;`$ the
-  strategies of all miners form the profile $`\pi\text{.}`$ Computing costs $`c_i`$ per unit of effort and time:
-  $`dX_i=-c_i\,a_i\,dt\text{.}`$
-- Blocks arrive at rate $`\lambda;`$ each goes to miner $`i`$ with probability $`a_i/\sum_j a_j`$ and raises the winner's wealth
-  by $`r\text{.}`$
+  strategies of all miners form the profile $`\pi\text{.}`$
+- Blocks arrive at rate $`\lambda;`$ each goes to miner $`i`$ with probability $`a_i/\sum_j a_j,`$ so miner $`i`$ wins blocks at
+  rate $`\lambda a_i/\sum_j a_j\text{.}`$
+- Wealth pays for the computing at $`c_i`$ per unit of effort and time and rises by $`r`$ with each block won:
+  $`dX_i=-c_i\,a_i\,dt+r\,dN_i,`$ where $`N_i`$ counts the blocks miner $`i`$ has won.
 - Each miner minimizes $`\mathrm{E}[g_i(X_i(T))]\text{.}`$ Initial wealth is $`N(90,5^2),`$ independent across miners.
 
 | Utility | Terminal cost $`g_i(x)`$ | Reference solution |
