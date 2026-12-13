@@ -365,6 +365,15 @@ Seed 0 and the settings of §1, 60 rounds.
   0.48%, 0.43%, 0.38%, 0.30% (game A) and 0.43%, 0.38%, 0.34%, 0.27% (game B).
 - Final probes (§1.7) find no significant gain for any miner in either CARA game.
 
+![Effort and wealth along simulated games, CRRA, game B](figures/fig4_effort_wealth_crra_gameB.png)
+
+Effort (top) and wealth (bottom) of each miner along games simulated under the learned profile of CRRA game B: 5–95%
+band and median over 2,000 games, three of the games in colour (the same in both rows), and the FD equilibrium's
+median effort (dashed). Wealth moves by tens over the 90 days (miner 1 ends between 99 and 151 in 90% of the games),
+and the learned median effort stays within 0.6% of the FD median at every time; miner 4's effort stays below
+$`2\times10^{-7}\text{.}`$ The same figure for the other three games: [CRRA, game A](figures/effort_wealth_crra_gameA.png),
+[CARA, game A](figures/effort_wealth_cara_gameA.png), [CARA, game B](figures/effort_wealth_cara_gameB.png).
+
 ### 2.2 The wealth input scale
 
 Error with every network (actor, critic and score) reading wealth scaled by 5 (the initial spread), 25 or 40: final,
