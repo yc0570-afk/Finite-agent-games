@@ -227,12 +227,25 @@ change the minimizer $`\mathrm{E}[Y\mid t,x];`$ it changes which states the netw
 - To first order a change $`\Delta`$ in terminal wealth changes the cost by $`g_i'(x_i)\Delta,`$ so $`(V_i-g_i)/w_i`$ is a
   constant times the expected change in wealth: what the network learns no longer carries the marginal value. Under
   CARA this is exact: when no strategy depends on wealth, $`(V_i-g_i)/w_i`$ does not depend on wealth at all.
-- Unscaled ($`w_i=1`$), the states where the marginal value is largest dominate the fit. With risk aversions 0.25 to
-  0.75 at wealth 90 (§2.4) it differs by orders of magnitude across the states, and the ten-player CARA run does not
-  converge: 22.2% against 0.30% scaled. Under CRRA the marginal value explodes near zero wealth: in the earlier version
-  (§2.5) the unpenalized game C falls from 6.22% to 1.61%.
-- The best response depends on value differences relative to the marginal value ($`Q/p`$ in §1.2), so it needs the
-  critic to be accurate relative to the marginal value, which is what the scaled loss measures.
+- Unscaled ($`w_i=1`$), the fit goes to the low-wealth states. Under CARA $`g_i(x+\Delta)=g_i(x)\,e^{-\gamma_i\Delta},`$ so
+  with $`\Delta_i=X_i(T)-x_i`$ the value and the realized cost at a state with own wealth $`x_i`$ share the factor
+  $`g_i(x_i)\text{:}`$
+  ```math
+  V_i-Y=g_i(x_i)\,\big(\mathrm{E}[e^{-\gamma_i\Delta_i}\mid t,x]-e^{-\gamma_i\Delta_i}\big)\text{.}
+  ```
+  The noise of the regression and any relative error of the critic carry this factor too, so the loss
+  $`\mathrm{E}[(V_i-Y)^2]`$ weights each state by $`g_i(x_i)^2\propto e^{-2\gamma_i x_i}\text{:}`$ two states 10 apart in
+  wealth differ in weight by $`e^{20\gamma_i},`$ which is $`e^{15}`$ at $`\gamma_i=0.75\text{.}`$ The gradient comes
+  almost only from the low-wealth states, and the others are barely fitted.
+- The best response needs the critic accurate relative to the marginal value at every state, since it depends on value
+  differences relative to it ($`Q/p`$ in §1.2). With risk aversions 0.25 to 0.75 at wealth 90 (§2.4), the unscaled
+  ten-player CARA run does not converge: 22.2% against 0.30% scaled.
+- Dividing by $`w_i(x_i)=e^{-\gamma_i(x_i-\bar x)}`$ removes the factor exactly:
+  ```math
+  \frac{V_i-Y}{w_i(x_i)}=\frac{e^{-\gamma_i\bar x}}{\gamma_i}\,\big(\mathrm{E}[e^{-\gamma_i\Delta_i}\mid t,x]-e^{-\gamma_i\Delta_i}\big),
+  ```
+  so the wealth level enters only through the law of $`\Delta_i\text{.}`$ Under CRRA the marginal value explodes near
+  zero wealth: in the earlier version (§2.5) the unpenalized game C falls from 6.22% to 1.61%.
 
 The residual $`R=(T-t)N_i`$ has label $`\tilde Y=(Y-g_i)/w_i\text{.}`$ The best response uses the critic's derivatives, so the
 loss is $`\mathrm{MSE}+\beta S,`$ $`\beta=0.1,`$ with
