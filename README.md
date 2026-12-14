@@ -215,14 +215,24 @@ $`[10^{-4},50]`$ inside the logarithm,
 The critic is the terminal cost plus a correction scaled by the marginal value of terminal wealth:
 
 ```math
-V_i(t,x)=g_i(x_i)+w_i(x_i)\,(T-t)\,N_i(t,x),\qquad w_i(x)=\frac{g_i'(x)}{g_i'(\bar x)},\qquad \bar x=90\text{.}
+V_i(t,x)=g_i(x_i)+w_i(x_i)\,(T-t)\,N_i(t,x),\qquad w_i(x)=\frac{g_i'(x)}{g_i'(\bar x)}=\begin{cases}1&\text{linear,}\\e^{-\gamma_i(x-\bar x)}&\text{CARA,}\\(x/\bar x)^{-\gamma_i}&\text{CRRA,}\end{cases}
 ```
 
-So $`w_i=1`$ (linear), $`w_i(x)=e^{-\gamma_i(x-\bar x)}`$ (CARA) and $`w_i(x)=(x/\bar x)^{-\gamma_i}`$ (CRRA). Every
-regression is on $`(V_i-Y)/w_i,`$ with $`Y`$ the realized terminal cost: the error is measured in units of terminal
-wealth, so the states where the marginal value is large (low wealth) do not dominate the fit. A positive weight that
-depends only on the state does not change the minimizer $`\mathrm{E}[Y\mid t,x];`$ it changes which states the network
-fits first.
+with $`\bar x=90,`$ the median initial wealth. Every regression is on $`(V_i-Y)/w_i,`$ with $`Y`$ the realized terminal
+cost, so the error is measured in units of terminal wealth. A positive weight that depends only on the state does not
+change the minimizer $`\mathrm{E}[Y\mid t,x];`$ it changes which states the network fits first.
+
+**Why the scaling.**
+
+- To first order a change $`\Delta`$ in terminal wealth changes the cost by $`g_i'(x_i)\Delta,`$ so $`(V_i-g_i)/w_i`$ is a
+  constant times the expected change in wealth: what the network learns no longer carries the marginal value. Under
+  CARA this is exact: when no strategy depends on wealth, $`(V_i-g_i)/w_i`$ does not depend on wealth at all.
+- Unscaled ($`w_i=1`$), the states where the marginal value is largest dominate the fit. With risk aversions 0.25 to
+  0.75 at wealth 90 (§2.4) it differs by orders of magnitude across the states, and the ten-player CARA run does not
+  converge: 22.2% against 0.30% scaled. Under CRRA the marginal value explodes near zero wealth: in the earlier version
+  (§2.5) the unpenalized game C falls from 6.22% to 1.61%.
+- The best response depends on value differences relative to the marginal value ($`Q/p`$ in §1.2), so it needs the
+  critic to be accurate relative to the marginal value, which is what the scaled loss measures.
 
 The residual $`R=(T-t)N_i`$ has label $`\tilde Y=(Y-g_i)/w_i\text{.}`$ The best response uses the critic's derivatives, so the
 loss is $`\mathrm{MSE}+\beta S,`$ $`\beta=0.1,`$ with
