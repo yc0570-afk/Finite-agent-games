@@ -393,7 +393,7 @@ Seed 0 and the settings of §1, 60 rounds.
 ![Effort and wealth along simulated games, CRRA, game B](figures/fig4_effort_wealth_crra_gameB.png)
 
 Effort (top) and wealth (bottom) of each miner along games simulated under the learned profile of CRRA game B: 5–95%
-band and median over 2,000 games, three of the games in colour (the same in both rows), and the FD equilibrium's
+band and median over 2,000 games, five of the games in colour (the same in both rows), and the FD equilibrium's
 median effort (dashed). Wealth moves by tens over the 90 days (miner 1 ends between 99 and 151 in 90% of the games),
 and the learned median effort stays within 0.6% of the FD median at every time; miner 4's effort stays below
 $`2\times10^{-7}\text{.}`$ The same figure for the other three games: [CRRA, game A](figures/effort_wealth_crra_gameA.png),
