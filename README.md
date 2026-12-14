@@ -396,8 +396,20 @@ Effort (top) and wealth (bottom) of each miner along games simulated under the l
 band and median over 2,000 games, five of the games in colour (the same in both rows), and the FD equilibrium's
 median effort (dashed). Wealth moves by tens over the 90 days (miner 1 ends between 99 and 151 in 90% of the games),
 and the learned median effort stays within 0.6% of the FD median at every time; miner 4's effort stays below
-$`2\times10^{-7}\text{.}`$ The same figure for the other three games: [CRRA, game A](figures/effort_wealth_crra_gameA.png),
-[CARA, game A](figures/effort_wealth_cara_gameA.png), [CARA, game B](figures/effort_wealth_cara_gameB.png).
+$`2\times10^{-7}\text{.}`$
+
+![Five single games, CRRA, game B](figures/single_games_crra_gameB.png)
+
+The same five games, one column each, with every miner: effort (top) and wealth (bottom). Wealth jumps by 3 with each
+block won and falls with the cost of mining in between; on a common axis each miner's effort barely moves.
+
+The effort and wealth figure for the other three games:
+
+![Effort and wealth along simulated games, CRRA, game A](figures/effort_wealth_crra_gameA.png)
+
+![Effort and wealth along simulated games, CARA, game A](figures/effort_wealth_cara_gameA.png)
+
+![Effort and wealth along simulated games, CARA, game B](figures/effort_wealth_cara_gameB.png)
 
 ### 2.2 The wealth input scale
 
