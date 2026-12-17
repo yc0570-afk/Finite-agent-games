@@ -324,10 +324,20 @@ Linearization at the Nash point (fixed active set):
   0.578), fastest at $`\eta^{\ast}=0.574`$ (CARA) and 0.503 (linear). At $`\eta=0.5`$ the local rate is 0.735 and 0.741.
 - Near the Nash point, best-response errors are amplified by $`\eta/(1-\rho_\eta)=1/(1-\mu_{\max})\approx1.9`$ for
   $`\eta\le\eta^{\ast}\text{.}`$
-- Ten players in the paper's setting (§2.3): $`\mu_{\min}=-2.46,`$ so the exact iteration is stable for
-  $`\eta<0.578\text{.}`$ A best-response error that flips sign every round is amplified by $`\eta/|1+q|`$ with
-  $`q=1-\eta+\eta\mu_{\min}\text{:}`$ by 1.85 at $`\eta=0.5`$ and by 0.31 at $`\eta=0.3\text{.}`$ A rule that needs no
-  reference solution: with $`n`$ identical active miners $`\mu_{\min}=1-n/2,`$ so $`\eta<4/n,`$ which is 0.4 for ten.
+
+**Choosing $`\eta\text{.}`$** If no active miner has half of the total effort, every eigenvalue $`\mu`$ is real and lies in
+$`[1-n/2,\,1/2)`$ for $`n`$ active miners, with the lower end for identical miners. The damped iteration is then
+locally stable for $`\eta<4/n,`$ whatever the costs and risk aversions, so $`\eta<4/N`$ suffices for every active set
+and needs no reference solution. Learned best responses add errors, and an error that flips sign every round is
+amplified by $`\eta/|1+q|`$ with $`q=1-\eta+\eta\mu_{\min},`$ so $`\eta`$ should stay clearly below $`4/N\text{.}`$ With
+ten players, in the worst case $`\mu_{\min}=-4,`$ $`q=-1.5`$ at $`\eta=0.5`$ (unstable) and $`q=-0.5`$ at
+$`\eta=0.3,`$ which amplifies such errors by 0.6; hence $`\eta=0.3\text{.}`$ With four players $`4/N=1,`$ and
+$`\eta=0.5`$ gives $`q=0`$ in the worst case.
+
+The analytic Nash of the ten-player game in the paper's setting confirms the choice: there $`\mu_{\min}=-2.46,`$ so
+the exact iteration is stable for $`\eta<0.578,`$ and an error that flips sign every round is amplified by 1.85 at
+$`\eta=0.5`$ and by 0.31 at $`\eta=0.3`$ (§2.3). The ten-player games of §2.4 also converge with $`\eta=0.5\text{:}`$
+their learned best responses are more accurate.
 
 ### 1.7 Evaluation
 
