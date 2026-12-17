@@ -7,7 +7,8 @@ holds a run's `fp_summary.md`: settings, one row per round, acceptance tests, fi
 `report.json` and `checkpoint.pt` files stay on Della.
 
 Exp actor from a random start (README §1.3), scaled Sobolev critic ($`\beta=0.1,`$ validated score fits; README §1.4),
-no penalty, monitor states from a constant profile, damped fictitious play with $`\eta=0.5,`$ 60 rounds, seed 0.
+no penalty, monitor states from a constant profile, damped fictitious play with $`\eta=0.5`$ ($`\eta=0.3`$ in the run
+named `eta03`), 60 rounds, seed 0.
 
 ## The paper's setting, four players (README §2.1–2.2)
 
@@ -49,6 +50,19 @@ Error of the final profile against the 61-point FD equilibrium on 64,000 query s
 | `fpg4_crra_paperB_pen0_scaled_nws25_eta05_mixed_phys_seed0_v1` | B | 25, every network | 0.40% | [B, scale 25](fd_compare/fp_fd_compare_crra_paperB_pen0_scaled_spread25_v1/report.md) |
 | `fpg4_crra_paperB_pen0_scaled_cws40_b0_eta05_mixed_phys_seed0_v1` | B | 40, critics only, $`\beta=0`$ | 0.68% | [B, scale 40](fd_compare/fp_fd_compare_crra_paperB_pen0_scaled_spread40_v1/report.md) |
 | `fpg4_crra_paperB_pen0_scaled_cws25_b0_eta05_mixed_phys_seed0_v1` | B | 25, critics only, $`\beta=0`$ | 0.50% | [B, scale 25](fd_compare/fp_fd_compare_crra_paperB_pen0_scaled_spread25_v1/report.md) |
+
+## The paper's setting, ten players (README §2.3)
+
+CARA, costs 18 to 27 and risk aversions $`\gamma_i/90`$ with $`\gamma_i`$ from 0.2 to 0.8. Error of the final profile
+against the analytic Nash on 24,000 games under the Nash profile with 64 time steps (with 128 steps: 0.39% for the
+`eta03` run).
+
+| Run | Input scale | $`\eta`$ | Error vs Nash | Training |
+|---|---|---:|---:|---:|
+| `fpp10_cara_paperB_galign_scaled_eta05_mixed_seed0_v1` | 5 | 0.5 | 1.66% | 52 h |
+| `fpp10_cara_paperB_galign_scaled_cws40_eta05_mixed_seed0_v1` | 40, critics only | 0.5 | 18.02% | 98.3 h |
+| `fpp10_cara_paperB_galign_scaled_nws40_eta05_mixed_seed0_v1` | 40, every network | 0.5 | 2.40% | 100.3 h |
+| `fpp10_cara_paperB_galign_scaled_nws40_eta03_mixed_seed0_v1` | 40, every network | 0.3 | **0.40%** | 81.8 h |
 
 ## Other games with initial wealth $`N(90,5^2)`$ (README §2.4)
 

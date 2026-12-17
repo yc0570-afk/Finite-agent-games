@@ -7,8 +7,9 @@ finite-difference (FD) solution of the HJB system.
 
 **Method** ([§1](#1-method))
 
-1. [Damped simultaneous fictitious play](#16-outer-iteration), $`\eta=0.5,`$ 60 rounds: all players best-respond to the
-   same profile and move together. Its fixed points are the Nash equilibria.
+1. [Damped simultaneous fictitious play](#16-outer-iteration), $`\eta=0.5`$ (0.3 for ten players in the paper's
+   setting), 60 rounds: all players best-respond to the same profile and move together. Its fixed points are the Nash
+   equilibria.
 2. [Best responses by a model-based actor–critic](#12-best-response-of-player-i): the critic evaluates the current
    strategy by Monte Carlo regression on realized costs, and the actor moves halfway to the pointwise minimizer of the
    Hamiltonian.
@@ -28,6 +29,9 @@ finite-difference (FD) solution of the HJB system.
   error: with 41 instead of 61 grid points per miner it changes by 0.11% (game A) and 0.38% (game B).
 - With the inputs scaled by the initial spread 5 instead of 40, the errors are 1.13% and 2.39% under CARA and 0.56%
   and 0.64% under CRRA ([§2.2](#22-the-wealth-input-scale)).
+- Ten players, the paper's setting, CARA: 0.40% against the analytic Nash with $`\eta=0.3,`$ with the right active set
+  in every state ([§2.3](#23-ten-players-the-papers-setting)). With $`\eta=0.5`$ the iteration alternates between two
+  profiles and ends at 2.40%.
 
 **Contents.** [§0 Game](#0-the-game) · [§1 Method](#1-method) · [§2 Results](#2-results) ·
 [Results index](results/README.md)
@@ -305,11 +309,12 @@ wealth by 3.9%; with $`s=40`$ by 0.56% and 0.41%.
 In round $`k+1`$ every player computes a best response to the same frozen profile $`\pi^k,`$ in parallel, and then
 
 ```math
-\pi_i^{k+1}=(1-\eta)\,\pi_i^k+\eta\,\mathrm{BR}_i^{k+1},\qquad \eta=0.5\text{.}
+\pi_i^{k+1}=(1-\eta)\,\pi_i^k+\eta\,\mathrm{BR}_i^{k+1},\qquad \eta=0.5\text{,}
 ```
 
-The mixture is stored exactly as an ensemble of past best responses (members below weight $`10^{-4}`$ dropped, at most
-14). For every $`\eta`$ the fixed points are the Nash equilibria.
+and $`\eta=0.3`$ for ten players in the paper's setting (below). The mixture is stored exactly as an ensemble of past
+best responses (members below weight $`10^{-4}`$ dropped, at most 14 with $`\eta=0.5`$ and 24 with $`\eta=0.3`$). For
+every $`\eta`$ the fixed points are the Nash equilibria.
 
 Linearization at the Nash point (fixed active set):
 - The best-response Jacobian has $`J_{ij}=d_i`$ for $`j\ne i`$ and $`J_{ii}=0,`$ with $`d_i=\frac{2\phi_i-1}{2(1-\phi_i)}`$ and $`\phi_i`$
@@ -319,6 +324,10 @@ Linearization at the Nash point (fixed active set):
   0.578), fastest at $`\eta^{\ast}=0.574`$ (CARA) and 0.503 (linear). At $`\eta=0.5`$ the local rate is 0.735 and 0.741.
 - Near the Nash point, best-response errors are amplified by $`\eta/(1-\rho_\eta)=1/(1-\mu_{\max})\approx1.9`$ for
   $`\eta\le\eta^{\ast}\text{.}`$
+- Ten players in the paper's setting (§2.3): $`\mu_{\min}=-2.46,`$ so the exact iteration is stable for
+  $`\eta<0.578\text{.}`$ A best-response error that flips sign every round is amplified by $`\eta/|1+q|`$ with
+  $`q=1-\eta+\eta\mu_{\min}\text{:}`$ by 1.85 at $`\eta=0.5`$ and by 0.31 at $`\eta=0.3\text{.}`$ A rule that needs no
+  reference solution: with $`n`$ identical active miners $`\mu_{\min}=1-n/2,`$ so $`\eta<4/n,`$ which is 0.4 for ten.
 
 ### 1.7 Evaluation
 
@@ -439,17 +448,39 @@ $`\gamma_i/90`$ as in §0; the ten miners together find $`\lambda=10\cdot90\cdot
 the Nash equilibrium miners 1–7 mine (total effort 15.6, miner 7 only 0.27) and miners 8–10 do not, but they would
 enter if the others' total effort fell by 2.4%, 6.3% and 9.8%.
 
-Runs of this game are slow: a round takes 0.7–2.2 h, against 7–8 min in §2.1. Each round waits for the slowest miner,
-so it takes about that miner's number of inner rounds times the time of one inner round.
+Errors against the analytic Nash (§1.7), with the wealth inputs scaled by 40:
 
-- With full mixtures an inner round takes about 125–150 s, against 21–29 s in the ten-player games with block rate 2
-  (§2.4, §2.5). The simulator evaluates every miner's strategy, a mixture of up to 14 actors (§1.6), at each block to
-  decide who wins it, and a game here has about 128 blocks instead of 2.
-- Each search starts from the miner's previous best response, so the number of inner rounds follows how far the best
-  responses still move. With input scale 5 it fell from 30 per miner in rounds 1–9 to 11 from round 27 on, and the 60
-  rounds took 52 h. With scale 40 (critics only, or every network) rounds 13–18 still take 30–38 per miner: miners 8–10
-  still mine (effort RMS 0.13–0.46) and miner 7 is off by 145–162%. Near the entry threshold a small change in the
-  others' efforts moves these miners in or out, and every best response depends on the others' total effort.
+| | critics only, $`\eta=0.5`$ | every network, $`\eta=0.5`$ | every network, $`\eta=0.3`$ |
+|---|---|---|---|
+| error | 18.02% | 2.40% | **0.40%** |
+| error of the profile one round earlier | 15.41% | 3.16% | 0.41% |
+| error of the last best responses | 35.06% | 6.27% | 0.39% |
+| active set right | 10.8% | 60.6% | **100%** |
+| final probes, significant gains | all ten miners (largest 1.7) | miners 4–9 (largest 0.14) | miners 8–10 only, below $`2\times10^{-8}`$ |
+| training | 98.3 h | 100.3 h | 81.8 h |
+
+- With $`\eta=0.5`$ the iteration alternates between two profiles. With only the critics widened, the total effort
+  jumps between about 14 and 18 every round (Nash 15.6), and the best responses of miners 8–10 switch between mining and
+  not mining; with every network widened the swing shrinks but has not died out after 60 rounds. Fresh best responses
+  still gain.
+- With $`\eta=0.3`$ the error stays at 0.3–0.4% from round 32 on (monitor states), and the final profile, the profile
+  one round earlier and the last best responses agree. With 128 time steps the error is 0.39%. The largest gain of a
+  fresh best response is $`4.4\times10^{-3}`$ (miner 6, not significant).
+- Fictitious play with exact best responses converges at both values of $`\eta\text{.}`$ The errors of the learned best
+  responses change sign with the total effort from round to round, and the damped iteration amplifies an error that
+  flips sign every round by 1.85 at $`\eta=0.5`$ and by 0.31 at $`\eta=0.3`$ (§1.6).
+- With input scale 5 and $`\eta=0.5`$ the error is 1.66%: miners 8–10 stop mining early and the iteration does not
+  alternate.
+- Runs of this game are slow: with $`\eta=0.3`$ a round takes 1.4 h on average, against 7–8 min in §2.1. The simulator
+  evaluates every miner's strategy, a mixture of up to 24 actors (§1.6), at each block to decide who wins it, and a game
+  here has about 128 blocks instead of 2.
+
+![Effort along simulated games, ten players, eta 0.3](figures/effort_ten_players_eta03.png)
+
+Each miner's effort along 2,000 games simulated under the learned profile with $`\eta=0.3`$ and every network at input
+scale 40: 5–95% band and median at each time, five of the games in colour (the same games in every panel), and the
+analytic Nash effort (dashed). Each panel of a mining miner is centred on its Nash effort and spans at least ±2% of it.
+Miners 8–10 do not mine; their panels are in units of $`10^{-7}\text{.}`$
 
 ### 2.4 Other games with initial wealth $`N(90,5^2)`$
 
